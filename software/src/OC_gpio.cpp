@@ -16,7 +16,7 @@ void OC::SetFlipMode(bool flip_180) {
   if (flip_180) {
     // reversed
     // old hardware
-#ifdef NLM_hOC
+#if defined(NLM_hOC) || defined(TINRS_ENCODERS)
     but_top = 5;
     but_bot = 4;
 #else
@@ -42,7 +42,7 @@ void OC::SetFlipMode(bool flip_180) {
   } else {
     // default orientation
     // old hardware
-#ifdef NLM_hOC
+#if defined(NLM_hOC) || defined(TINRS_ENCODERS)
     but_top = 4;
     but_bot = 5;
 #else
