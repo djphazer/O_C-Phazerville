@@ -1,6 +1,6 @@
 #pragma once
 
-#ifdef __IMXRT1062__
+#include <stdint.h>
 #include <LittleFS.h>
 #include <SD.h>
 #include <unordered_map>
@@ -43,4 +43,3 @@ namespace PhzConfig {
   void eraseFiles(FS &fs = myfs);
 
 }
-#endif

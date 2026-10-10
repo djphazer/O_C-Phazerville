@@ -486,9 +486,9 @@ FLASHMEM void setup() {
   vbias_m->SetState(VBiasManager::BI);
 #endif
 
+  bool firstrun = false;
   // use default global config file in LFS
-  bool firstrun = !PhzConfig::load_config();
-#ifdef __IMXRT1062__
+  firstrun = !PhzConfig::load_config();
   if (firstrun) {
     // GLOBALS.CFG missing/corrupt: try the boot-time backup before the
     // ConfirmReset flow gets a chance to threaten a factory wipe.
@@ -500,10 +500,13 @@ FLASHMEM void setup() {
   } else {
     PhzConfig::backup_config();  // known-good primary: refresh the backup
   }
-#endif
 
   // initialize apps
-  OC::app_switcher.Init(reset_settings || firstrun);
+  firstrun |= !OC::app_switcher.Init(reset_settings || firstrun);
+#if defined(ARDUINO_TEENSY41) && defined(AUDIO_INTERFACE)
+  // Force the audio output path into existence (lazy init).
+  OC::AudioIO::OutputStream();
+#endif
 
   // Welcome splash
   OC::ui.Splashscreen(firstrun, 1);

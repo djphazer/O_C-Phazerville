@@ -146,7 +146,7 @@ bool save_config(const char* filename, FS &fs)
     SERIAL_PRINTLN("\nSaving Config: %s\n", filename);
 
     const char* const TEMPFILE = "PEWPEW.TMP";
-    bool success = true;
+    bool success = false;
 
     // opens a file or creates a file if not present,
     // FILE_WRITE will append data
@@ -158,14 +158,14 @@ bool save_config(const char* filename, FS &fs)
       size_t sz  = save_chunk( 0, "PZ",  cfg_store);
       if (sz) sz = save_chunk(sz, "PX", data_store);
       if (sz) { // success!
-        dataFile.close();
+        success = true;
       } else {
         HS::PokePopup(HS::ERROR_POPUP, "Write ERROR !!");
       }
+      dataFile.close();
     } else {
       SERIAL_PRINTLN("PhzConfig: Error opening %s\n", filename);
       HS::PokePopup(HS::ERROR_POPUP, "File ERROR !!");
-      success = false;
     }
 
     if (success) {
