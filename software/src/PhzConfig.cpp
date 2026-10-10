@@ -146,7 +146,7 @@ bool save_config(const char* filename, FS &fs)
     SERIAL_PRINTLN("\nSaving Config: %s\n", filename);
 
     const char* const TEMPFILE = "PEWPEW.TMP";
-    bool success = true;
+    bool success = false;
 
     // opens a file or creates a file if not present,
     // FILE_WRITE will append data
@@ -158,14 +158,14 @@ bool save_config(const char* filename, FS &fs)
       size_t sz  = save_chunk( 0, "PZ",  cfg_store);
       if (sz) sz = save_chunk(sz, "PX", data_store);
       if (sz) { // success!
-        dataFile.close();
+        success = true;
       } else {
         HS::PokePopup(HS::ERROR_POPUP, "Write ERROR !!");
       }
+      dataFile.close();
     } else {
       SERIAL_PRINTLN("PhzConfig: Error opening %s\n", filename);
       HS::PokePopup(HS::ERROR_POPUP, "File ERROR !!");
-      success = false;
     }
 
     if (success) {
@@ -173,45 +173,6 @@ bool save_config(const char* filename, FS &fs)
       success = fs.rename(TEMPFILE, filename);
       if (!success)
         HS::PokePopup(HS::ERROR_POPUP, "TempFile ERR !!");
-    }
-
-    return success;
-}
-
-FLASHMEM bool save_filtered(const char* filename, FS &fs,
-                   bool (*pred)(KEY), KEY (*remap)(KEY))
-{
-    SERIAL_PRINTLN("\nSaving filtered config: %s\n", filename);
-
-    // Build filtered/remapped copies; the live map stays untouched.
-    ConfigMap cfg_out, data_out;
-    for (auto &kv : cfg_store) {
-      if (pred && !pred(kv.first)) continue;
-      cfg_out[remap ? remap(kv.first) : kv.first] = kv.second;
-    }
-    for (auto &kv : data_store) {
-      if (pred && !pred(kv.first)) continue;
-      data_out[remap ? remap(kv.first) : kv.first] = kv.second;
-    }
-
-    const char* const TEMPFILE = "PEWPEW.TMP";
-    bool success = true;
-
-    fs.remove(TEMPFILE);
-    dataFile = fs.open(TEMPFILE, FILE_WRITE_BEGIN);
-    if (dataFile) {
-      size_t sz  = save_chunk( 0, "PZ", cfg_out);
-      if (sz) sz = save_chunk(sz, "PX", data_out);
-      dataFile.close();
-      if (!sz) success = false;
-    } else {
-      SERIAL_PRINTLN("PhzConfig: Error opening %s\n", filename);
-      success = false;
-    }
-
-    if (success) {
-      fs.remove(filename);
-      success = fs.rename(TEMPFILE, filename);
     }
 
     return success;

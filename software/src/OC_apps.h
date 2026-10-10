@@ -57,7 +57,6 @@ enum AppEvent {
   APP_EVENT_RESUME,
   APP_EVENT_SCREENSAVER_ON,
   APP_EVENT_SCREENSAVER_OFF,
-  APP_EVENT_FLUSH,
 };
 
 // The original "app" interface was built around structs filled with function

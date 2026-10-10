@@ -92,12 +92,8 @@ namespace OC {
 /*extern*/ DMAMEM GlobalSettings global_settings;
 /*extern*/ AppSwitcher app_switcher;
 static DMAMEM AppData app_data;
-#ifndef __IMXRT1062__
-static GlobalSettingsStorage global_settings_storage;
-#endif
 static DMAMEM AppDataStorage app_data_storage;
 
-#ifdef __IMXRT1062__
 enum GlobalSettingsDataKeys : uint16_t {
   // upper 8 bits of key, non-zero
   METADATA_KEY        = 1 << 8, // selected app id, etc.
@@ -112,14 +108,9 @@ enum GlobalSettingsDataKeys : uint16_t {
   SCALE_METADATA = 0xff,
   SCALE_NOTEDATA = 0,
 };
-#endif
 
-#ifdef __IMXRT1062__
-// Write the global-settings key/values into the *currently loaded* PhzConfig
-// map (no file I/O, no SD export). Shared by SaveGlobalSettings and the
-// preset engine's slot capture so the two can never diverge.
-FLASHMEM
-void BuildGlobalSettingsValues() {
+// Write the global-settings key/values into the *currently loaded* PhzConfig map
+FLASHMEM void BuildGlobalSettingsValues() {
   // Metadata
   uint64_t data = 0;
   // TODO:
@@ -205,17 +196,15 @@ void BuildGlobalSettingsValues() {
   }
   */
 }
-#endif // __IMXRT1062__
 
 FLASHMEM
 static void SaveGlobalSettings() {
   APPS_SERIAL_PRINTLN("Save global settings");
 
-#ifdef __IMXRT1062__
   //PhzConfig::clear_config();
   PhzConfig::load_config(); // use default config file
-
   BuildGlobalSettingsValues();
+  PhzConfig::save_config(); // save to default config file
 
   // export user scales as Scala files alongside the config
   if (SDcard_Ready) {
@@ -230,47 +219,7 @@ static void SaveGlobalSettings() {
       file.close();
     }
   }
-
-  PhzConfig::save_config(); // save to default config file
-#else // --- Teensy 3.2
-  memcpy(global_settings.user_scales, OC::user_scales, sizeof(OC::user_scales));
-  memcpy(global_settings.user_patterns, OC::user_patterns, sizeof(OC::user_patterns));
-#ifdef ENABLE_APP_CHORDS
-  memcpy(global_settings.user_chords, OC::user_chords, sizeof(OC::user_chords));
-#else
-  memcpy(global_settings.user_turing_machines, HS::user_turing_machines, sizeof(HS::user_turing_machines));
-#endif
-#ifndef NO_HEMISPHERE
-  memcpy(global_settings.user_waveforms, HS::user_waveforms, sizeof(HS::user_waveforms));
-#endif
-
-  for (int i = 0; i < QUANT_CHANNEL_COUNT; ++i) {
-    global_settings.q_engines[i].scale = HS::q_engine[i].scale;
-    global_settings.q_engines[i].mask = HS::q_engine[i].mask;
-    global_settings.q_engines[i].octave = HS::q_engine[i].octave;
-    global_settings.q_engines[i].root_note = HS::q_engine[i].root_note;
-  }
-  for (int i = 0; i < MIDIMAP_MAX; ++i) {
-    global_settings.midi_maps[i] = HS::frame.MIDIState.mapping[i].settings();
-  }
-
-  global_settings_storage.Save(global_settings);
-  APPS_SERIAL_PRINTLN("Saved global settings: page_index %d", global_settings_storage.page_index());
-#endif
 }
-
-/* old eeprom space checking logic
-static constexpr size_t total_storage_size() {
-    size_t used = 0;
-    for (size_t i = 0; i < app_container.num_apps(); ++i) {
-        used += app_container[i]->storage_size() + sizeof(AppChunkHeader);
-        if (used & 1) ++used; // align on 2-byte boundaries
-    }
-    return used;
-}
-static constexpr size_t totalsize = total_storage_size();
-static_assert(totalsize < OC::AppData::kAppDataSize, "EEPROM Allocation Exceeded");
-*/
 
 // Serialize every app's chunk into `out` (RAM only, no storage write).
 FLASHMEM void BuildAppData(AppData &out) {
@@ -380,13 +329,8 @@ static void RestoreAppData() {
   ApplyAppData(app_data);
 }
 
-#ifdef __IMXRT1062__
-// Restore the global-settings values from the *currently loaded* PhzConfig
-// map. Shared by boot (AppSwitcher::Init) and the preset engine's runtime
-// recall so the two can never diverge. scala_loaded_mask marks user-scale
-// indices already populated from SD Scala files (those win over config).
-FLASHMEM
-void RestoreGlobalSettingsFromConfig(uint8_t scala_loaded_mask) {
+// Restore the global-settings values from the *currently loaded* PhzConfig map.
+FLASHMEM void RestoreGlobalSettingsFromConfig(uint8_t scala_loaded_mask) {
   uint64_t data = 0;
 
   // User Scales
@@ -457,21 +401,15 @@ void RestoreGlobalSettingsFromConfig(uint8_t scala_loaded_mask) {
   }
 #endif
 }
-#endif // __IMXRT1062__
 
-#ifdef __IMXRT1062__
-FLASHMEM
-size_t ResolveAppIndexByID(uint16_t app_id) {
+FLASHMEM size_t ResolveAppIndexByID(uint16_t app_id) {
   size_t idx = app_container.IndexOfAppByID(app_id);
   if (idx >= app_container.num_apps())
     idx = app_container.IndexOfAppByID(global_settings.current_app_id);
   return idx;
 }
-#endif
 
-FLASHMEM
-void AppSwitcher::set_current_app(size_t index)
-{
+FLASHMEM void AppSwitcher::set_current_app(size_t index) {
   current_app_ = app_container[index];
   global_settings.current_app_id = current_app_.id();
   #ifdef VOR
@@ -480,8 +418,7 @@ void AppSwitcher::set_current_app(size_t index)
   #endif
 }
 
-FLASHMEM
-bool AppSwitcher::Init(bool reset_settings) {
+FLASHMEM bool AppSwitcher::Init(bool reset_settings) {
 
   APPS_SERIAL_PRINTLN("Init");
   app_container.for_each([](RuntimeSlot app) {
@@ -510,7 +447,7 @@ bool AppSwitcher::Init(bool reset_settings) {
   memset(HS::user_turing_machines, 0, sizeof(HS::user_turing_machines));
 
   bool gs_restored = false;
-#ifdef __IMXRT1062__
+
   uint64_t data = 0;
   // check metadata for validity
   if (PhzConfig::getValue(METADATA_KEY, data)) {
@@ -523,19 +460,6 @@ bool AppSwitcher::Init(bool reset_settings) {
     //global_settings.DAC_scaling = Unpack(data, PackLocation{32, 32});
     //OC::DAC::restore_scaling(global_settings.DAC_scaling);
   }
-#else
-  // Teensy 3.x: load global settings from EEPROM before the reset check,
-  // so .valid and current_app_id are seeded. PageStorage::Load leaves
-  // global_settings (defaults) untouched on failure.
-  APPS_SERIAL_PRINTLN("Load global settings: size: %u, PAGESIZE=%u, PAGES=%u, LENGTH=%u",
-                sizeof(GlobalSettings),
-                GlobalSettingsStorage::PAGESIZE,
-                GlobalSettingsStorage::PAGES,
-                GlobalSettingsStorage::LENGTH);
-  gs_restored = global_settings_storage.Load(global_settings);
-  if (!gs_restored)
-    APPS_SERIAL_PRINTLN("Settings invalid, using defaults!");
-#endif
 
   if (reset_settings || !global_settings.valid) {
     if (ui.ConfirmReset()) {
@@ -546,11 +470,7 @@ bool AppSwitcher::Init(bool reset_settings) {
         *d++ = 0;
       APPS_SERIAL_PRINTLN("...done");
       APPS_SERIAL_PRINTLN("Skip settings, using defaults...");
-#ifdef __IMXRT1062__
       PhzConfig::eraseFiles();
-#else
-      global_settings_storage.Init();
-#endif
       app_data_storage.Init();
       global_settings.valid = true;
       SaveGlobalSettings();
@@ -561,7 +481,6 @@ bool AppSwitcher::Init(bool reset_settings) {
   }
 
   if (!reset_settings) {
-#ifdef __IMXRT1062__
     // User Scales from SD Scala files take precedence over config values
     char filename[] = "000.SCL";
     uint8_t scala_loaded_mask = 0;
@@ -580,39 +499,6 @@ bool AppSwitcher::Init(bool reset_settings) {
     if (global_settings.valid) {
       RestoreGlobalSettingsFromConfig(scala_loaded_mask);
     }
-
-
-#else // Teensy 3.2
-    // global_settings_storage.Load() already ran before the reset check
-    if (gs_restored) {
-      APPS_SERIAL_PRINTLN("Loaded settings from page_index %d, current_app_id is %02x",
-                    global_settings_storage.page_index(),global_settings.current_app_id);
-      memcpy(user_scales, global_settings.user_scales, sizeof(user_scales));
-      memcpy(user_patterns, global_settings.user_patterns, sizeof(user_patterns));
-#ifdef ENABLE_APP_CHORDS
-      memcpy(user_chords, global_settings.user_chords, sizeof(user_chords));
-#else
-      memcpy(HS::user_turing_machines, global_settings.user_turing_machines, sizeof(HS::user_turing_machines));
-#endif
-#ifndef NO_HEMISPHERE
-      memcpy(HS::user_waveforms, global_settings.user_waveforms, sizeof(HS::user_waveforms));
-#endif
-
-      // restore q_engines and midi_maps
-      for (int i = 0; i < QUANT_CHANNEL_COUNT; ++i) {
-        HS::q_engine[i].scale     = global_settings.q_engines[i].scale;
-        HS::q_engine[i].mask      = global_settings.q_engines[i].mask;
-        HS::q_engine[i].octave    = global_settings.q_engines[i].octave;
-        HS::q_engine[i].root_note = global_settings.q_engines[i].root_note;
-        HS::q_engine[i].Reconfig();
-      }
-      for (int i = 0; i < MIDIMAP_MAX; ++i) {
-        HS::frame.MIDIState.mapping[i].apply_settings(global_settings.midi_maps[i]);
-      }
-      HS::frame.MIDIState.UpdateMidiChannelFilter();
-      HS::frame.MIDIState.UpdateMaxPolyphony();
-    }
-#endif
 
     // old school EEPROM storage for legacy apps
     APPS_SERIAL_PRINTLN("Load app data: size is %u, PAGESIZE=%u, PAGES=%u, LENGTH=%u",

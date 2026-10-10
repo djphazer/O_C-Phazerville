@@ -488,7 +488,6 @@ FLASHMEM void setup() {
 #endif
 
   bool firstrun = false;
-#ifdef __IMXRT1062__
   // use default global config file in LFS
   firstrun = !PhzConfig::load_config();
   if (firstrun) {
@@ -502,16 +501,11 @@ FLASHMEM void setup() {
   } else {
     PhzConfig::backup_config();  // known-good primary: refresh the backup
   }
-#endif
 
-  // initialize apps (on T3.x firstrun is detected by the EEPROM load inside)
+  // initialize apps
   firstrun |= !OC::app_switcher.Init(reset_settings || firstrun);
 #if defined(ARDUINO_TEENSY41) && defined(AUDIO_INTERFACE)
-  // Force the audio output path (I2S codec out + host-playback monitor mix)
-  // into existence. It is lazily built and was only ever constructed when an
-  // audio applet wired up the chain - an appletless boot had DEAD panel outs
-  // and no USB monitoring. Called here so it is created after every other
-  // stream (its documented ordering requirement).
+  // Force the audio output path into existence (lazy init).
   OC::AudioIO::OutputStream();
 #endif
 
