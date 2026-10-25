@@ -47,16 +47,19 @@ static inline void save_app_data() { SaveAppData(); }
 struct AppData;
 void BuildAppData(AppData &data);
 void ApplyAppData(const AppData &data);
+bool BuildSingleAppData(uint16_t app_id, AppData &out);
 void BuildGlobalSettingsValues();
 void RestoreGlobalSettingsFromConfig(uint8_t scala_loaded_mask = 0);
 // app-container index for an app id; falls back to the current app
 size_t ResolveAppIndexByID(uint16_t app_id);
+bool QuadrantsPresetLabel(uint8_t preset_id, char *out, size_t cap);
 
 enum AppEvent {
   APP_EVENT_SUSPEND,
   APP_EVENT_RESUME,
   APP_EVENT_SCREENSAVER_ON,
   APP_EVENT_SCREENSAVER_OFF,
+  APP_EVENT_FLUSH
 };
 
 // The original "app" interface was built around structs filled with function
@@ -110,6 +113,8 @@ public:
   virtual void HandleEncoderEvent(const UI::Event &) = 0;
   virtual void GetIOConfig(IOConfig &) const = 0;
   virtual void DrawDebugInfo() const = 0;
+  virtual bool OwnsEncoderChord() const { return false; }
+  virtual bool PresetModified() const { return false; }
 
   virtual void HandleMIDIMessage(const HS::MIDIMessage &) { }
 

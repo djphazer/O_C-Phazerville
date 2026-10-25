@@ -52,6 +52,22 @@ namespace PhzConfig {
   bool getValue(KEY key, VALUE &value);
   void deleteKey(KEY key);
 
+  // Save a filtered/remapped copy of the currently loaded map to a file,
+  // leaving the live map untouched. Used by the preset engine to extract
+  // one preset's keys out of a bank file. remap may be null (identity).
+  bool save_filtered(const char* filename, FS &fs,
+                     bool (*pred)(KEY), KEY (*remap)(KEY));
+
+  size_t serialize(uint8_t *buf, size_t cap,
+                   bool (*pred)(KEY) = nullptr, KEY (*remap)(KEY) = nullptr);
+  bool deserialize(const uint8_t *buf, size_t len);
+  bool deserialize_merge(const uint8_t *buf, size_t len,
+                         bool (*pred)(KEY) = nullptr, KEY (*remap)(KEY) = nullptr);
+  bool peek(const uint8_t *buf, size_t len, KEY key, VALUE &value);
+  bool poke(uint8_t *buf, size_t len, KEY key, VALUE value);
+
+  bool unsaved_changes();
+
   void setData(KEY key, VALUE value);
   bool getData(KEY key, VALUE &value);
   void deleteData(KEY key);
