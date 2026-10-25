@@ -680,6 +680,10 @@ void AppScenery::HandleAppEvent(OC::AppEvent event) {
         Suspend();
         break;
 
+    case OC::APP_EVENT_FLUSH:
+        SavePreset();
+        break;
+
     default: break;
     }
 }
