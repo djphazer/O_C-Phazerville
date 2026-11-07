@@ -52,6 +52,10 @@
 //#include "AnimorfApplet.h"
 #include "CloudverbApplet.h"
 #include "LimiterApplet.h"
+// #include "VoiceApplet.h"
+#include "BraidsVoiceApplet.h"
+// #include "CoralVoiceApplet.h"
+
 
 #undef applet_name
 #undef applet_icon
@@ -67,6 +71,8 @@ constexpr Registry mono_applets = Registry<HemisphereAudioApplet, NUM_SLOTS * 2
     , DeclareFancyApplet<PassthruApplet>
     , DeclareFancyApplet<InputApplet>
     , DeclareFancyApplet<UpsampledApplet>
+    // , DeclareFancyApplet<VoiceApplet>
+    , DeclareFancyApplet<BraidsVoiceApplet>
     , DeclareFancyApplet<CloudverbApplet>
     , DeclareFancyApplet<OscApplet>
     , DeclareFancyApplet<HandSawApplet>
@@ -127,18 +133,6 @@ constexpr int MONO_POOL_SIZE = mono_appletIds.size();
 
 static constexpr auto stereo_appletIds = stereo_applets.getIds();
 constexpr int STEREO_POOL_SIZE = stereo_appletIds.size();
-
-
-// Helper to extract the tuple type from an array... thanks ChatGPT...
-template <typename ArrayType>
-using Unwrap = typename std::remove_reference<
-  typename std::remove_extent<ArrayType>::type>::type;
-
-// Compute sizes using deduced tuple types
-/*constexpr size_t MONO_INPUT_POOL_SIZE = std::tuple_size<Unwrap<decltype(mono_input_pool)>>::value;*/
-/*constexpr size_t STEREO_INPUT_POOL_SIZE = std::tuple_size<Unwrap<decltype(stereo_input_pool)>>::value;*/
-/*constexpr size_t MONO_PROCESSORS_POOL_SIZE = std::tuple_size<Unwrap<Unwrap<decltype(mono_processors_pool)>>>::value;*/
-/*constexpr size_t STEREO_PROCESSORS_POOL_SIZE = std::tuple_size<Unwrap<decltype(stereo_processors_pool)>>::value;*/
 
 #include "../AudioAppletSubapp.h"
 
