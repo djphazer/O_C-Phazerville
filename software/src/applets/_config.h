@@ -72,9 +72,7 @@ using namespace HS;
 #include "LowerRenz.h"
 #include "Metronome.h"
 #include "MiniArp.h"
-#ifdef __IMXRT1062__
-#include "MidiLoop.h"
-#endif
+#include "MidiCapture.h"
 #include "MultiScale.h"
 #include "Palimpsest.h"
 #include "Panner.h"
@@ -184,7 +182,7 @@ constexpr Registry reg = Registry<HemisphereApplet, HS::APPLET_SLOTS  // unused 
     , DeclareApplet<MarkoV, 93, CAT_SEQUENCER>
     , DeclareApplet<MarkovPerc, 94, CAT_OTHER>
     , DeclareApplet<Metronome, 50, CAT_CLOCKING>
-    , DeclareApplet<MidiLoop, 81, CAT_MIDI>
+    , DeclareApplet<MidiCapture, 81, CAT_MIDI>
     //, DeclareApplet<MiniArp, 97, CAT_SEQUENCER | CAT_QUANTIZER>
     , DeclareApplet<hMIDIIn, 150, CAT_MIDI>
     , DeclareApplet<hMIDIOut, 27, CAT_MIDI>
