@@ -50,6 +50,7 @@
 #include "HarmOscApplet.h"
 #include "AbyssApplet.h"
 //#include "AnimorfApplet.h"
+#include "LimiterApplet.h"
 
 #undef applet_name
 #undef applet_icon
@@ -82,6 +83,7 @@ constexpr Registry mono_applets = Registry<HemisphereAudioApplet, NUM_SLOTS * 2
     , DeclareFancyApplet<BungverbApplet>
     , DeclareFancyApplet<DynamicsApplet>
     , DeclareFancyApplet<ThreeBandzApplet>
+    , DeclareFancyApplet<LimiterApplet>
     , DeclareFancyApplet<TuneTrackerApplet>
     , DeclareFancyApplet<GlitchApplet>
     , DeclareFancyApplet<GritApplet>
@@ -103,6 +105,7 @@ constexpr Registry stereo_applets = Registry<HemisphereAudioApplet, NUM_SLOTS
   , DeclareFancyApplet<VcaApplet>
   , DeclareFancyApplet<DynamicsApplet>
   , DeclareFancyApplet<ThreeBandzApplet>
+  , DeclareFancyApplet<LimiterApplet>
   , DeclareFancyApplet<DelayApplet>
   , DeclareFancyApplet<AbyssApplet>
   // , DeclareFancyApplet<AnimorfApplet>
