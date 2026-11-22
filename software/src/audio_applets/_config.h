@@ -25,6 +25,7 @@
 #include "DynamicsApplet.h"
 #include "FilterFolderApplet.h"
 #include "InputApplet.h"
+#include "LooperApplet.h"
 #include "LadderApplet.h"
 #include "MidSideApplet.h"
 #include "OscApplet.h"
@@ -74,6 +75,7 @@ constexpr Registry mono_applets = Registry<HemisphereAudioApplet, NUM_SLOTS * 2
     // , DeclareFancyApplet<VoiceApplet>
     , DeclareFancyApplet<BraidsVoiceApplet>
     , DeclareFancyApplet<CloudverbApplet>
+    , DeclareFancyApplet<LooperApplet>
     , DeclareFancyApplet<OscApplet>
     , DeclareFancyApplet<HandSawApplet>
     , DeclareFancyApplet<HarmOscApplet>
@@ -126,6 +128,7 @@ constexpr Registry stereo_applets = Registry<HemisphereAudioApplet, NUM_SLOTS
 #ifndef AUDIO_INTERFACE
   , DeclareFancyApplet<WavRecorderApplet>
 #endif
+  , DeclareFancyApplet<LooperApplet>
 >{};
 
 static constexpr auto mono_appletIds = mono_applets.getIds();
