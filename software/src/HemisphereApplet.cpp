@@ -77,7 +77,8 @@ void HemisphereApplet::DrawConfigHelp() const {
 
       y += 10;
 
-      graphics.setPrintPos(6 + ch*64, y);
+      graphics.setPrintPos(ch*64, y);
+      graphics.print("#");
       graphics.print( OC::Strings::capital_letters[ ch + io_offset ] );
       graphics.invertRect(ch*64, y - 1, 19, 9);
 
