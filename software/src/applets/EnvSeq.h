@@ -18,10 +18,169 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-#include "../HSEnvSeqManager.h"
 #include "../OC_menus.h"
 #include "../vector_osc/HSVectorOscillator.h"
 #include "../vector_osc/WaveformManager.h"
+
+namespace ESLink {
+  enum ModMode : uint8_t {
+    LENGTH = 0, // Modulate the step length
+    STEP_SEL = 1, // Modulate the step selector
+    RETRIGGER_LEVEL = 2, // Modulate the retrigger level
+    OFFSET = 3, // Modulate all steps
+    MOD_MARK = 4, // Modulate marked steps ONLY
+    GATE_LENGTH = 5, // Modulate the gate length
+    HOLD_STEP_START = 6, // Sample CV at the start of each step
+    HOLD_SEQ_START = 7, // Sample and hold the sequence start value as the modulation input
+
+    MAX_MODULATION_MODE,
+  };
+
+  enum OutputMode : uint8_t {
+    COPY = 0, // Output the same CV as CV1
+    INV = 1, // Output the inverse of CV1, centered at the amplitude center
+    INVO = 2, // Output the inverse of CV1, centered at the waveform offset
+    CV_STEP_START = 3, // Output the step CV start value and hold it until next step
+    GATE_STEP = 4, // Output a gate at each playing step
+    GATE_STEP_INCL_RETRIGGERS = 5, // Output a gate at each playing step, including retriggers
+    GATE_SEQUENCE = 6, // Output a gate at the start of the sequence
+
+    MAX_OUTPUT_MODE,
+  };
+  const char* const output_mode_txt[MAX_OUTPUT_MODE]
+    = {"Cpy", "Inv", "InvO", "HStart", "Step", "StepTrg", "Seq"};
+
+  struct Modulation {
+    ModMode mode = ModMode::OFFSET;
+    OutputMode output_mode = OutputMode::COPY;
+    int cv = 0;
+  };
+
+  struct Output {
+    bool is_cv = false;
+    int cv = 0; // When not is_cv, cv represents the number of ticks for which the gate is high
+  };
+
+  struct LinkedData {
+    Modulation modulation;
+    Output output;
+
+    void SetModulationMode(const int mode) {
+      modulation.mode = (ModMode)constrain(mode, 0, ModMode::MAX_MODULATION_MODE - 1);
+    }
+    void SetModulationOutputMode(const int mode) {
+      modulation.output_mode = (OutputMode)constrain(mode, 0, OutputMode::MAX_OUTPUT_MODE - 1);
+    }
+  };
+
+  struct LinkedState {
+    bool linked = false;
+    LinkedData data[2] = {
+      LinkedData{Modulation{ModMode::MOD_MARK, OutputMode::INV}, Output{}},
+      LinkedData{Modulation{ModMode::STEP_SEL, OutputMode::CV_STEP_START}, Output{}},
+    };
+  };
+
+  enum Option : uint8_t {
+    NO_OPTION = 0,
+    FOLD_UP = 1,
+    FOLD_DOWN = 2,
+    ZERO_UP = 3,
+    ZERO_DOWN = 4,
+
+    MAX_OPTIONS,
+  };
+  const char* const option_txt[MAX_OPTIONS] = {"None", "FoldUp", "FoldDw", "ZeroUp", "ZeroDw"};
+
+  // This one determines serialized data format - changes can break presets.
+  // Last time I checked: 9 bytes, but it takes up 11 bytes due to alignment/padding
+  struct Step {
+    int8_t amp; // Scaled step amp CV (by OFFSET_SCALE_INCREMENT)
+    int8_t offset; // Scaled step offset CV (by OFFSET_SCALE_INCREMENT)
+    uint8_t shape; // Shape for the step. 0..VOSC-1 is the enum value, >=VOSC is the VOSC waveform number.
+    uint8_t length; // Length 1-200% of envelope duration for this step
+    uint8_t gate_length; // Length of the gate pulse. 0-155 is 1->1000ms. 156-255 is 1-100% of the step length (actual time before applying modulation to it). 205 is 50% (this is the default value).
+    bool waveform_revert : 1; // Reverts the waveform (VOSC only)
+    bool waveform_invert : 1; // Inverts the waveform (VOSC only)
+    bool mod_mark : 1; // Whether this step is marked for modulation
+
+    uint8_t waveform_offset : 7; // Offset (aka phase?) where the envelope is on the waveform (0..100) in 1% steps (VOSC only)
+    Option waveform_option : 3; // Option for the waveform (VOSC only)
+    uint8_t triggers : 3; // Number of times to trigger the step (0-7)
+    uint8_t clocks : 3; // Number of clocks this step lasts for (0-7)
+    uint8_t probability : 7; // Probability 0-100% of this step being played
+    int8_t retrigger_level : 5; // Retrigger level (-15..15). -15: fade in 0->100, 0: no fade, 15: fade out 100->0
+  };
+
+  // static shared state
+  bool registered[4] = {false, false, false, false};
+  LinkedState linked_states[2] = {LinkedState{}, LinkedState{}};
+  Step* clipboard = nullptr;
+
+  // Check if the applet can be linked to the other applet
+  // The applet can be linked if it's in the right hemisphere and both applets are registered
+  bool CanLink(HEM_SIDE hemisphere) {
+    return (hemisphere & 1) && registered[hemisphere] && registered[hemisphere - 1];
+  }
+
+  // Set the link state for the applet. Only the right applet can be linked
+  void SetLink(HEM_SIDE hemisphere, bool value) {
+    if (hemisphere & 1) {
+      LinkedState& state = linked_states[hemisphere >> 1];
+      state.linked = value;
+      if (!value) {
+        state.data[0] = LinkedData{};
+        state.data[1] = LinkedData{};
+      }
+    }
+  }
+
+  // Register the applet in the manager
+  void Register(HEM_SIDE hemisphere) {
+    registered[hemisphere] = true;
+  }
+
+  // Unregister the applet from the manager
+  void Unload(HEM_SIDE hemisphere) {
+    registered[hemisphere] = false;
+    SetLink(hemisphere, false);
+    if ((hemisphere & 1) == 0) {
+      // Unloaded left applet
+      linked_states[hemisphere >> 1].linked = false;
+    }
+  }
+
+  // Check if the applet is linked to the other applet
+  const bool IsLinked(HEM_SIDE hemisphere) {
+    return linked_states[hemisphere >> 1].linked;
+  }
+
+  // Get the linked data for the applet
+  LinkedData* GetLinkedData(HEM_SIDE hemisphere) {
+    return linked_states[hemisphere >> 1].data;
+  }
+
+  // Copy a step to the clipboard
+  void CopyStep(const Step& step) {
+    if (clipboard) {
+      delete clipboard;
+    }
+
+    clipboard = new Step{step};
+  }
+
+  // Paste a step from the clipboard
+  void PasteStep(Step& step) {
+    if (clipboard) {
+      step = *clipboard;
+    }
+  }
+
+  // Check if there is a step in the clipboard
+  bool HasClipboard() {
+    return clipboard != nullptr;
+  }
+};
 
 class EnvSeq : public HemisphereApplet {
 public:
@@ -98,16 +257,6 @@ public:
         MAX_RANDOM_CURSOR,
     };
 
-    // Modulation mode for CV1
-    enum ModulationMode : uint8_t {
-        MOD = 0, // Modulate all steps
-        HOLD_STEP_START = 1, // Sample and hold the step start value as the modulation input
-        HOLD_SEQ_START = 2, // Sample and hold the sequence start value as the modulation input
-
-        MAX_MODULATION_MODE,
-    };
-    const char* const mod_mode_txt[MAX_MODULATION_MODE] = { "Mod", "H step", "H seq" };
-
     // Shape types for step transitions
     enum Shape : uint8_t {
         HOLD = 0,
@@ -144,9 +293,9 @@ public:
 
     void core_process()
     {
-        EnvSeqManager::Register(hemisphere);
-        bool linked = EnvSeqManager::IsLinked(hemisphere);
-        if (EnvSeqManager::CanLink(hemisphere)) {
+        ESLink::Register(hemisphere);
+        bool linked = ESLink::IsLinked(hemisphere);
+        if (ESLink::CanLink(hemisphere)) {
             if (linked) {
                 controller_linked();
                 return;
@@ -193,10 +342,9 @@ public:
                 sequence_restarted = true;
 
                 // Get the next step to play
-                EnvSeqManager::Output step_sel_mod = get_modulation(EnvSeqManager::ModulationMode::STEP_SEL);
-                if (step_sel_mod.is_cv) {
+                if (ESLink::ModMode::STEP_SEL == mod_mode[1]) {
                     const int8_t step_pv = step;
-                    step = get_cv_step(step_sel_mod.cv);
+                    step = get_cv_step(In(1));
                     sequence_restarted = reset_flag || step_pv == -1 || step <= step_pv;
                 } else {
                     step = reset_flag ? get_first_step() : get_next_step(step == -1 ? 0 : step, sequence_restarted);
@@ -222,7 +370,7 @@ public:
             return;
         }
 
-        const EnvSeqManager::Step& s = steps[step];
+        const ESLink::Step& s = steps[step];
         const uint32_t total_step_ticks = update_step_progress(this_tick);
         uint32_t trigger_start_tick = step_start_tick; // Tick when the current trigger segment started. Will be updated if triggers are used.
         uint32_t total_trigger_ticks = total_step_ticks; // Number of ticks for the current trigger segment. Will be updated if triggers are used.
@@ -247,7 +395,20 @@ public:
             trigger_start_tick = step_start_tick + total_trigger_ticks * retrig_index;
         }
 
-        int offset_cv = get_offset_cv(get_mod1_cv(new_step, sequence_restarted));
+        int offset_cv = static_cast<int>(s.offset) * OFFSET_SCALE_INCREMENT
+          + get_mod_cv(0, mod_mode[0], new_step, sequence_restarted);
+
+        switch (mod_mode[1]) {
+          case ESLink::ModMode::MOD_MARK:
+            if (!s.mod_mark) break;
+          case ESLink::ModMode::HOLD_STEP_START:
+          case ESLink::ModMode::HOLD_SEQ_START:
+          case ESLink::ModMode::OFFSET:
+            offset_cv += get_mod_cv(1, mod_mode[1], new_step, sequence_restarted);
+            break;
+          default: break;
+        }
+
         int16_t amp_cv = s.amp * OFFSET_SCALE_INCREMENT; // CV scaled amplitude (not including offset or waveform offset)
         const uint16_t amp_abs = abs(amp_cv);
         const uint16_t amp_mag = amp_abs / 2;
@@ -281,7 +442,7 @@ public:
             uint8_t offset = s.waveform_offset;
             bool revert = s.waveform_revert;
             bool invert = s.waveform_invert;
-            EnvSeqManager::Option option = s.waveform_option;
+            ESLink::Option option = s.waveform_option;
             uint16_t number = prepare_shape(s.shape, offset, revert, invert, option);
 
             // Initialize the VOSC oscillator if needed
@@ -302,29 +463,29 @@ public:
     
             // Apply the waveform option
             switch (option) {
-            case EnvSeqManager::Option::NO_OPTION:
+            case ESLink::Option::NO_OPTION:
                 break;
-            case EnvSeqManager::Option::FOLD_UP:
+            case ESLink::Option::FOLD_UP:
                 if (cv < waveform_offset) {
                     cv = 2 * waveform_offset - cv;
                 }
                 break;
-            case EnvSeqManager::Option::FOLD_DOWN:
+            case ESLink::Option::FOLD_DOWN:
                 if (cv > waveform_offset) {
                     cv = 2 * waveform_offset - cv;
                 }
                 break;
-            case EnvSeqManager::Option::ZERO_UP:
+            case ESLink::Option::ZERO_UP:
                 if (cv > waveform_offset) {
                     cv = waveform_offset;
                 }
                 break;
-            case EnvSeqManager::Option::ZERO_DOWN:
+            case ESLink::Option::ZERO_DOWN:
                 if (cv < waveform_offset) {
                     cv = waveform_offset;
                 }
                 break;
-            case EnvSeqManager::Option::MAX_OPTIONS:
+            case ESLink::Option::MAX_OPTIONS:
                 break;
             }
 
@@ -336,12 +497,13 @@ public:
 
         // Retrigger level: scale amplitude across retriggers (-15..15)
         if (retrig_segments > 1) {
-            EnvSeqManager::Output lvl_mod = get_modulation(EnvSeqManager::ModulationMode::RETRIGGER_LEVEL, true);
-            const int lvl = constrain(
-                s.retrigger_level + (lvl_mod.is_cv ? Proportion(lvl_mod.cv, HEMISPHERE_MAX_INPUT_CV, 15) : 0),
-                -15,
-                15
-            );
+            int lvl = s.retrigger_level;
+
+            ForEachChannel(ch) {
+              if (mod_mode[ch] == ESLink::ModMode::RETRIGGER_LEVEL)
+                Modulate(lvl, ch, -15, 15);
+            }
+
             int lvl_pct = 100;
             if (lvl > 0) {
                 const int lvl_target = 100 - (lvl * 100) / 15;
@@ -366,48 +528,48 @@ public:
             cv_step_start = output_cv;
         }
 
-        EnvSeqManager::LinkedData *linked_data = EnvSeqManager::GetLinkedData(hemisphere);
+        ESLink::LinkedData *linked_data = ESLink::GetLinkedData(hemisphere);
 
         // Output to CV2 and linked outputs
-        const uint8_t output_count = EnvSeqManager::IsLinked(hemisphere) ? 3 : 1;
+        const uint8_t output_count = ESLink::IsLinked(hemisphere) ? 3 : 1;
         for (uint8_t i = 0; i < output_count; i++) {
-            EnvSeqManager::Output &output = (i == 0) ? output2 : linked_data[i - 1].output;
+            ESLink::Output &output = (i == 0) ? output2 : linked_data[i - 1].output;
             bool do_gate = false;
-            const EnvSeqManager::OutputMode output_mode = i == 0 ? output2_mode : linked_data[i - 1].modulation.output_mode;
+            const ESLink::OutputMode output_mode = i == 0 ? output2_mode : linked_data[i - 1].modulation.output_mode;
 
             switch (output_mode) {
-            case EnvSeqManager::OutputMode::COPY:
+            case ESLink::OutputMode::COPY:
                 output.is_cv = true;
                 output.cv = output_cv;
                 break;
-            case EnvSeqManager::OutputMode::INV:
+            case ESLink::OutputMode::INV:
                 output.is_cv = true;
                 output.cv = offset_cv + (is_positive ? (amp_abs - cv) : -(amp_abs - cv));
                 break;
-            case EnvSeqManager::OutputMode::INVO:
+            case ESLink::OutputMode::INVO:
                 output.is_cv = true;
                 output.cv = offset_cv + (is_positive ? (waveform_offset - cv) : -(waveform_offset - cv));
                 break;
-            case EnvSeqManager::OutputMode::CV_STEP_START:
+            case ESLink::OutputMode::CV_STEP_START:
                 output.is_cv = true;
                 output.cv = cv_step_start;
                 break;
-            case EnvSeqManager::OutputMode::GATE_STEP:
+            case ESLink::OutputMode::GATE_STEP:
                 output.is_cv = false;
                 do_gate = new_step && s.shape != Shape::HOLD && s.shape != Shape::ZERO;
                 output.cv = do_gate * calculate_gate_ticks(this_tick, step_start_tick, total_step_ticks, s.gate_length);
                 break;
-            case EnvSeqManager::OutputMode::GATE_STEP_INCL_RETRIGGERS:
+            case ESLink::OutputMode::GATE_STEP_INCL_RETRIGGERS:
                 output.is_cv = false;
                 do_gate = s.shape != Shape::HOLD && s.shape != Shape::ZERO && (new_step || retrig_edge);
                 output.cv = do_gate * calculate_gate_ticks(this_tick, trigger_start_tick, total_trigger_ticks, s.gate_length);
                 break;
-            case EnvSeqManager::OutputMode::GATE_SEQUENCE:
+            case ESLink::OutputMode::GATE_SEQUENCE:
                 output.is_cv = false;
                 do_gate = sequence_restarted && s.shape != Shape::HOLD && s.shape != Shape::ZERO;
                 output.cv = do_gate * calculate_gate_ticks(this_tick, step_start_tick, total_step_ticks, s.gate_length);
                 break;
-            case EnvSeqManager::OutputMode::MAX_OUTPUT_MODE:
+            case ESLink::OutputMode::MAX_OUTPUT_MODE:
                 break;
             }
 
@@ -423,7 +585,7 @@ public:
     }
 
     void Unload() {
-        EnvSeqManager::Unload(hemisphere);
+        ESLink::Unload(hemisphere);
     }
 
     void View();
@@ -477,7 +639,7 @@ public:
 
         if (linked_cursor == LinkedCursor::UNLINK) {
             // Unlink and return to the main view
-            EnvSeqManager::SetLink(hemisphere, false);
+            ESLink::SetLink(hemisphere, false);
             linked_cursor = LinkedCursor::MAX_LINKED_CURSOR;
             return;
         }
@@ -491,7 +653,7 @@ public:
         switch (cursor) {
         case EnvSeqCursor::LINK:
             // Link and open linked view
-            EnvSeqManager::SetLink(hemisphere, true);
+            ESLink::SetLink(hemisphere, true);
             linked_cursor = LinkedCursor::UNLINK;
             return;
 
@@ -525,10 +687,10 @@ public:
                 steps[step_view].mod_mark = !steps[step_view].mod_mark;
                 return;
             case StepParamCursor::STEP_PARAM_COPY:
-                EnvSeqManager::CopyStep(steps[step_view]);
+                ESLink::CopyStep(steps[step_view]);
                 return;
             case StepParamCursor::STEP_PARAM_PASTE:
-                EnvSeqManager::PasteStep(steps[step_view]);
+                ESLink::PasteStep(steps[step_view]);
                 osc_draw_reinit = true;
                 if (step == step_view) {
                     osc_reinit = true;
@@ -557,7 +719,7 @@ public:
                 return;
             }
 
-            EnvSeqManager::LinkedData* linked_data = EnvSeqManager::GetLinkedData(hemisphere);
+            ESLink::LinkedData* linked_data = ESLink::GetLinkedData(hemisphere);
             switch (linked_cursor) {
             case LinkedCursor::LINKED_MOD1_MODE:
                 linked_data[0].SetModulationMode(linked_data[0].modulation.mode + direction);
@@ -583,7 +745,7 @@ public:
 
         if (!EditMode()) {
             MoveCursor(cursor, direction, EnvSeqCursor::MAX_CURSOR - 1);
-            if (cursor == EnvSeqCursor::LINK && !EnvSeqManager::CanLink(hemisphere)) {
+            if (cursor == EnvSeqCursor::LINK && !ESLink::CanLink(hemisphere)) {
                 // Cannot link, skip cursor 
                 cursor += direction > 0 ? 1 : -1;
             }
@@ -598,13 +760,13 @@ public:
 
         switch (cursor) {
         case EnvSeqCursor::MOD1_MODE:
-            mod1_mode = (ModulationMode)constrain(mod1_mode + direction, 0, ModulationMode::MAX_MODULATION_MODE - 1);
+            mod_mode[0] = (ESLink::ModMode)constrain(mod_mode[0] + direction, 0, ESLink::ModMode::MAX_MODULATION_MODE - 1);
             break;
         case EnvSeqCursor::MOD2_MODE:
-            mod2_mode = (EnvSeqManager::ModulationMode)constrain(mod2_mode + direction, 0, EnvSeqManager::ModulationMode::MAX_MODULATION_MODE - 1);
+            mod_mode[1] = (ESLink::ModMode)constrain(mod_mode[1] + direction, 0, ESLink::ModMode::MAX_MODULATION_MODE - 1);
             break;
         case EnvSeqCursor::OUTPUT2_MODE:
-            output2_mode = (EnvSeqManager::OutputMode)constrain(output2_mode + direction, 0, EnvSeqManager::OutputMode::MAX_OUTPUT_MODE - 1);
+            output2_mode = (ESLink::OutputMode)constrain(output2_mode + direction, 0, ESLink::OutputMode::MAX_OUTPUT_MODE - 1);
             break;
         case EnvSeqCursor::NUM_STEPS:
             num_steps = (uint8_t)constrain(num_steps + direction, 1, MAX_NUM_STEPS);
@@ -634,7 +796,7 @@ public:
         }
         case EnvSeqCursor::STEP_PARAM:
             MoveCursor(step_param_cursor, direction, StepParamCursor::MAX_STEP_PARAM_CURSOR - 1);
-            if (step_param_cursor == StepParamCursor::STEP_PARAM_PASTE && !EnvSeqManager::HasClipboard()) {
+            if (step_param_cursor == StepParamCursor::STEP_PARAM_PASTE && !ESLink::HasClipboard()) {
                 // No clipboard, set to copy cursor
                 step_param_cursor = StepParamCursor::STEP_PARAM_COPY;
             }
@@ -651,7 +813,7 @@ public:
                 steps[step_view].waveform_offset = (uint8_t)constrain(steps[step_view].waveform_offset + direction, 0, 100);
                 break;
             case StepParamCursor::STEP_PARAM_WAVEFORM_OPTION:
-                steps[step_view].waveform_option = (EnvSeqManager::Option)constrain(steps[step_view].waveform_option + direction, 0, EnvSeqManager::Option::MAX_OPTIONS - 1);
+                steps[step_view].waveform_option = (ESLink::Option)constrain(steps[step_view].waveform_option + direction, 0, ESLink::Option::MAX_OPTIONS - 1);
                 break;
             case StepParamCursor::STEP_PARAM_TRIGGERS:
                 steps[step_view].triggers = (uint8_t)constrain(steps[step_view].triggers + direction, 0, 7);
@@ -683,7 +845,7 @@ public:
 
         uint8_t* p = (uint8_t*)steps;
         size_t i = 0;
-        while (i < MAX_NUM_STEPS * sizeof(EnvSeqManager::Step)) {
+        while (i < MAX_NUM_STEPS * sizeof(ESLink::Step)) {
           Pack(data, PackLocation{(i % 8) * 8, 8}, *p++);
           if ((i % 8) == 7) {
             SetData(i / 8, data);
@@ -696,12 +858,12 @@ public:
         data = 0;
         Pack(data, PackLocation {0, 1}, trigger2);
         Pack(data, PackLocation {1, 5}, num_steps - 1);
-        Pack(data, PackLocation {6, 3}, mod1_mode);
-        Pack(data, PackLocation {9, 4}, mod2_mode);
+        Pack(data, PackLocation {6, 3}, mod_mode[0]);
+        Pack(data, PackLocation {9, 4}, mod_mode[1]);
         Pack(data, PackLocation {13, 3}, output2_mode);
         
-        const EnvSeqManager::LinkedData* linked_data = EnvSeqManager::GetLinkedData(hemisphere);
-        Pack(data, PackLocation {16, 1}, EnvSeqManager::IsLinked(hemisphere));
+        const ESLink::LinkedData* linked_data = ESLink::GetLinkedData(hemisphere);
+        Pack(data, PackLocation {16, 1}, ESLink::IsLinked(hemisphere));
         Pack(data, PackLocation {17, 4}, linked_data[0].modulation.mode);
         Pack(data, PackLocation {21, 4}, linked_data[1].modulation.mode);
         Pack(data, PackLocation {25, 4}, linked_data[0].modulation.output_mode);
@@ -724,15 +886,15 @@ public:
     void OnDataReceive(uint64_t data) {
         trigger2 = Unpack(data, PackLocation {0, 1});
         num_steps = constrain(Unpack(data, PackLocation {1, 5}) + 1, 1, MAX_NUM_STEPS);
-        mod1_mode = (ModulationMode)constrain(Unpack(data, PackLocation {6, 3}), 0, ModulationMode::MAX_MODULATION_MODE - 1);
-        mod2_mode = (EnvSeqManager::ModulationMode)constrain(Unpack(data, PackLocation {9, 4}), 0, EnvSeqManager::ModulationMode::MAX_MODULATION_MODE - 1);
-        output2_mode = (EnvSeqManager::OutputMode)constrain(Unpack(data, PackLocation {13, 3}), 0, EnvSeqManager::OutputMode::MAX_OUTPUT_MODE - 1);
+        mod_mode[0] = (ESLink::ModMode)constrain(Unpack(data, PackLocation {6, 3}), 0, ESLink::ModMode::MAX_MODULATION_MODE - 1);
+        mod_mode[1] = (ESLink::ModMode)constrain(Unpack(data, PackLocation {9, 4}), 0, ESLink::ModMode::MAX_MODULATION_MODE - 1);
+        output2_mode = (ESLink::OutputMode)constrain(Unpack(data, PackLocation {13, 3}), 0, ESLink::OutputMode::MAX_OUTPUT_MODE - 1);
 
-        EnvSeqManager::SetLink(hemisphere, Unpack(data, PackLocation {16, 1}));
-        if (EnvSeqManager::IsLinked(hemisphere)) {
+        ESLink::SetLink(hemisphere, Unpack(data, PackLocation {16, 1}));
+        if (ESLink::IsLinked(hemisphere)) {
             linked_cursor = LinkedCursor::UNLINK;
         }
-        EnvSeqManager::LinkedData* linked_data = EnvSeqManager::GetLinkedData(hemisphere);
+        ESLink::LinkedData* linked_data = ESLink::GetLinkedData(hemisphere);
         linked_data[0].SetModulationMode(Unpack(data, PackLocation {17, 4}));
         linked_data[1].SetModulationMode(Unpack(data, PackLocation {21, 4}));
         linked_data[0].SetModulationOutputMode(Unpack(data, PackLocation {25, 4}));
@@ -752,7 +914,7 @@ public:
 
         uint8_t* p = (uint8_t*)steps;
         size_t i = 0;
-        while (i < MAX_NUM_STEPS * sizeof(EnvSeqManager::Step)) {
+        while (i < MAX_NUM_STEPS * sizeof(ESLink::Step)) {
           if ((i % 8) == 0) {
             if (!GetData(i / 8, data)) break;
           }
@@ -768,8 +930,8 @@ protected:
         //                    "-------" <-- Label size guide
         help[HELP_DIGITAL1] = "Clock";
         help[HELP_DIGITAL2] = trigger2 ? "Trigger" : "Reset";
-        help[HELP_CV1]      = mod1_mode_string(mod1_mode);
-        help[HELP_CV2]      = mod2_mode_string(mod2_mode);
+        help[HELP_CV1]      = mod_mode_string(mod_mode[0]);
+        help[HELP_CV2]      = mod_mode_string(mod_mode[1]);
         help[HELP_OUT1]     = "Output";
         help[HELP_OUT2]     = output2_mode_string(output2_mode);
         help[HELP_EXTRA1] = "Can be linked for";
@@ -784,10 +946,9 @@ private:
 
     bool trigger2 = false; // Whether to trigger on TR2
     uint8_t num_steps = 8; // How many steps of the generated envelope to play before looping
-    ModulationMode mod1_mode = ModulationMode::MOD; // Modulation mode for CV1
-    EnvSeqManager::ModulationMode mod2_mode = EnvSeqManager::ModulationMode::LENGTH; // Modulation mode for CV2
-    EnvSeqManager::OutputMode output2_mode = EnvSeqManager::OutputMode::GATE_STEP; // Mode for CV2 output
-    EnvSeqManager::Output output2 = EnvSeqManager::Output{}; // Output for CV2
+    ESLink::ModMode mod_mode[2] = { ESLink::ModMode::OFFSET, ESLink::ModMode::LENGTH };
+    ESLink::OutputMode output2_mode = ESLink::OutputMode::GATE_STEP; // Mode for CV2 output
+    ESLink::Output output2 = ESLink::Output{}; // Output for CV2
 
     // bit set?
     bool random_offsets = true; // Whether to randomize step levels (offset)
@@ -808,7 +969,7 @@ private:
     int8_t step = -1; // Current step
     int8_t step_view = 0; // Viewed step for cursor
     uint16_t step_progress = 0; // Progress of the current step
-    EnvSeqManager::Step steps[MAX_NUM_STEPS]; // Steps of the envelope sequence
+    ESLink::Step steps[MAX_NUM_STEPS]; // Steps of the envelope sequence
     VectorOscillator osc; // VOSC oscillator
     bool osc_reinit = true; // Whether to re-initialize the VOSC oscillator
     VectorOscillator osc_draw; // VOSC oscillator for drawing the waveform
@@ -819,14 +980,14 @@ private:
     uint8_t step_clocks = 0; // Number of clocks since the current step started
     uint8_t last_retrig_index = 0; // Which retrigger segment we're currently in (for gate pulses)
 
-    int16_t mod_cv_step = 0; // Value of the modulation input at step start
-    int16_t mod_cv_seq = 0; // Value of the modulation input at sequence start
+    int16_t mod_cv_step[2] = {0}; // Value of the modulation input at step start
+    int16_t mod_cv_seq[2] = {0}; // Value of the modulation input at sequence start
     int16_t cv_step_start = 0; // Value of the step CV start value
     int16_t last_output_cv = 0; // Last output CV value (to use for Shape::HOLD steps)
 
     // Controller for linked applet
     void controller_linked() {
-        EnvSeqManager::LinkedData *linked_data = EnvSeqManager::GetLinkedData(hemisphere);
+        ESLink::LinkedData *linked_data = ESLink::GetLinkedData(hemisphere);
 
         linked_data[0].modulation.cv = In(0);
         linked_data[1].modulation.cv = In(1);
@@ -842,43 +1003,26 @@ private:
     }
 
     // Get the modulation value for CV1
-    int get_mod1_cv(bool new_step, bool sequence_restarted) {
-        int cv = DetentedIn(0);
+    int get_mod_cv(int ch, ESLink::ModMode mode, bool new_step, bool sequence_restarted) {
+        int cv = DetentedIn(ch);
         if (new_step) {
             // Store the modulation input value for step and sequence start
-            mod_cv_step = cv;
+            mod_cv_step[ch] = cv;
             if (sequence_restarted) {
-                mod_cv_seq = cv;
+                mod_cv_seq[ch] = cv;
             }
         }
 
         // Apply the modulation mode
-        if (mod1_mode == ModulationMode::HOLD_STEP_START) {
-            cv = mod_cv_step;
-        } else if (mod1_mode == ModulationMode::HOLD_SEQ_START) {
-            cv = mod_cv_seq;
-        }
-
-        return cv;
-    }
-
-    // Get the offset CV for the given step
-    int get_offset_cv(int mod1_cv) {
-        const EnvSeqManager::Step& s = steps[step];
-        int cv = static_cast<int>(s.offset) * OFFSET_SCALE_INCREMENT + mod1_cv;
-
-        // Modulate the offset CV
-        EnvSeqManager::Output modulation = get_modulation(EnvSeqManager::ModulationMode::MOD);
-        if (modulation.is_cv) {
-            cv += modulation.cv;
-        }
-
-        if (s.mod_mark) {
-            // Modulate the offset CV for marked steps
-            modulation = get_modulation(EnvSeqManager::ModulationMode::MOD_MARK);
-            if (modulation.is_cv) {
-                cv += modulation.cv;
-            }
+        switch (mode) {
+          case ESLink::ModMode::HOLD_STEP_START:
+            cv = mod_cv_step[ch];
+            break;
+          case ESLink::ModMode::HOLD_SEQ_START:
+            cv = mod_cv_seq[ch];
+            break;
+          default:
+            break;
         }
 
         return cv;
@@ -886,16 +1030,17 @@ private:
 
     // Update the step progress for the current step. Returns the total step ticks.
     uint32_t update_step_progress(uint32_t this_tick) {
-        const EnvSeqManager::Step& s = steps[step];
+        const ESLink::Step& s = steps[step];
         const uint32_t total_step_ticks = (s.clocks + 1) * clock_ticks;
         const uint32_t step_end_tick = step_start_tick + total_step_ticks;
         step_progress = this_tick >= step_end_tick ? 65535 : Proportion(this_tick - step_start_tick, total_step_ticks, 65535);
 
         // Effective step length (1-200%) with CV scaling
-        EnvSeqManager::Output length_mod = get_modulation(EnvSeqManager::ModulationMode::LENGTH, true);
         uint16_t effective_length = s.length;
-        if (length_mod.is_cv) {
-            effective_length = effective_step_length(effective_length, length_mod.cv);
+        ForEachChannel(ch) {
+          if (ESLink::ModMode::LENGTH == mod_mode[ch]) {
+            Modulate(effective_length, ch, 1, 200);
+          }
         }
 
         // Map the step length (1-200%) into the shape progression: <100% speeds the shape up, >100% slows it down
@@ -912,70 +1057,54 @@ private:
     }
 
     // Get the modulation value for the given modulation mode
-    EnvSeqManager::Output get_modulation(EnvSeqManager::ModulationMode mod_mode, bool detented = false) {
-        EnvSeqManager::Output output = EnvSeqManager::Output{};
-        if (mod2_mode == mod_mode) {
-            output.is_cv = true;
-            output.cv = detented ? DetentedIn(1) : In(1);
-        }
-
-        if (EnvSeqManager::IsLinked(hemisphere)) {
-            const EnvSeqManager::LinkedData *linked_data = EnvSeqManager::GetLinkedData(hemisphere);
-            for (int i = 0; i < 2; i++) {
-                if (linked_data[i].modulation.mode == mod_mode) {
-                    output.is_cv = true;
-                    int16_t cv = linked_data[i].modulation.cv;
-                    if (detented) {
-                        if (NorthernLightModular && cv < HEMISPHERE_CENTER_DETENT) {
-                            cv = 0;
-                        } else if (cv >= (HEMISPHERE_CENTER_INPUT_CV - HEMISPHERE_CENTER_DETENT) && cv <= (HEMISPHERE_CENTER_INPUT_CV + HEMISPHERE_CENTER_DETENT)) {
-                            cv = HEMISPHERE_CENTER_INPUT_CV;
-                        }
-                    }
-
-                    output.cv += cv;
-                }
+    int get_linked_modulation(ESLink::ModMode mode, bool detented = false) {
+      // TODO: additional input modulation when linked?
+      int output_cv = 0;
+      if (ESLink::IsLinked(hemisphere)) {
+        const ESLink::LinkedData* linked_data = ESLink::GetLinkedData(hemisphere);
+        for (int i = 0; i < 2; i++) {
+          if (linked_data[i].modulation.mode == mode) {
+            int16_t cv = linked_data[i].modulation.cv;
+            if (detented) {
+              if (NorthernLightModular && cv < HEMISPHERE_CENTER_DETENT) {
+                cv = 0;
+              } else if (cv >= (HEMISPHERE_CENTER_INPUT_CV - HEMISPHERE_CENTER_DETENT)
+                         && cv <= (HEMISPHERE_CENTER_INPUT_CV + HEMISPHERE_CENTER_DETENT)) {
+                cv = HEMISPHERE_CENTER_INPUT_CV;
+              }
             }
+
+            output_cv += cv;
+          }
         }
+      }
 
-        return output;
-    }
-
-    // Effective step length (1-200%) with CV scaling
-    uint16_t effective_step_length(uint8_t length, int mod_cv) const {
-        // Map CV (bipolar) to +/-100% change, then convert to a 1..200% scaler.
-        const int cv_delta_pct = Proportion(mod_cv, HEMISPHERE_MAX_INPUT_CV, 100); // -100..+100
-        const int cv_scale_pct = constrain(100 + cv_delta_pct, 1, 200);
-
-        // Multiply per-step length by CV scale and clamp to the same 1..200% range.
-        const uint16_t eff = constrain(((length * cv_scale_pct) + 50) / 100, 1, 200);
-
-        return eff;
+      return output_cv;
     }
 
     // Prepare the shape parameters for the VOSC oscillator. Returns the waveform number.
-    uint16_t prepare_shape(const uint8_t& shape, uint8_t& offset, bool& revert, bool& invert, EnvSeqManager::Option& option) {
+    uint16_t prepare_shape(const uint8_t& shape, uint8_t& offset, bool& revert, bool& invert, ESLink::Option& option) {
         switch (shape) {
         case Shape::EXP_DOWN:
         case Shape::EXP_UP:
             offset = 0;
             revert = shape == Shape::EXP_UP;
             invert = false;
-            option = EnvSeqManager::Option::NO_OPTION;
+            option = ESLink::Option::NO_OPTION;
             return HS::Exponential;
         case Shape::RAMP_DOWN:
         case Shape::RAMP_UP:
             offset = 0;
             revert = shape == Shape::RAMP_UP;
             invert = false;
-            option = EnvSeqManager::Option::NO_OPTION;
+            option = ESLink::Option::NO_OPTION;
             return HS::Sawtooth;
         case Shape::LOG_DOWN:
         case Shape::LOG_UP:
             offset = 0;
             revert = shape == Shape::LOG_UP;
             invert = false;
-            option = EnvSeqManager::Option::NO_OPTION;
+            option = ESLink::Option::NO_OPTION;
             return HS::Logarithmic;
         default:
             return shape - Shape::VOSC;
@@ -1002,11 +1131,10 @@ private:
             }
         }
 
-        EnvSeqManager::Output gate_length_mod = get_modulation(EnvSeqManager::ModulationMode::GATE_LENGTH);
-        if (gate_length_mod.is_cv) {
+        if (mod_mode[1] == ESLink::GATE_LENGTH) {
             // Modulate gate ticks as 1-200% of the original gate ticks
-            const int cv_delta_pct = Proportion(gate_length_mod.cv, HEMISPHERE_MAX_INPUT_CV, 100); // -100..+100
-            const int cv_scale_pct = constrain(100 + cv_delta_pct, 1, 200);
+            int cv_scale_pct = 100;
+            Modulate(cv_scale_pct, 1, 1, 200);
             gate_ticks = (gate_ticks * cv_scale_pct + 50) / 100;
         }
 
@@ -1020,41 +1148,41 @@ private:
 
     void draw_interface_linked() {
         uint8_t y = 5;
-        const EnvSeqManager::LinkedData* linked_data = EnvSeqManager::GetLinkedData(hemisphere);
+        const ESLink::LinkedData* linked_data = ESLink::GetLinkedData(hemisphere);
 
         y += 10;
         if (DetentedIn(0)) {
             gfxIcon(0, y, MOD_ICON);
         }
-        gfxPrint(10, y, mod2_mode_string(linked_data[0].modulation.mode));
-        if (linked_cursor == LinkedCursor::LINKED_MOD1_MODE) gfxSpicyCursor(10, y + 8, 53, "Mod3 Mode");
+        gfxPrint(10, y, mod_mode_string(linked_data[0].modulation.mode));
+        if (linked_cursor == LinkedCursor::LINKED_MOD1_MODE) gfxCursor(10, y + 8, 53, "CV3 Dest");
 
         y += 10;
         if (DetentedIn(1)) {
             gfxIcon(0, y, MOD_ICON);
         }
-        gfxPrint(10, y, mod2_mode_string(linked_data[1].modulation.mode));
-        if (linked_cursor == LinkedCursor::LINKED_MOD2_MODE) gfxSpicyCursor(10, y + 8, 53, "Mod4 Mode");
+        gfxPrint(10, y, mod_mode_string(linked_data[1].modulation.mode));
+        if (linked_cursor == LinkedCursor::LINKED_MOD2_MODE) gfxCursor(10, y + 8, 53, "CV4 Dest");
 
         y += 10;
         gfxIcon(0, y, output2_mode_icon(linked_data[0].modulation.output_mode));
         gfxPrint(10, y, output2_mode_string(linked_data[0].modulation.output_mode));
-        if (linked_cursor == LinkedCursor::LINKED_OUTPUT1_MODE) gfxSpicyCursor(10, y + 8, 53, "Out3 Mode");
+        if (linked_cursor == LinkedCursor::LINKED_OUTPUT1_MODE) gfxCursor(10, y + 8, 53, "Out3 Mode");
 
         y += 10;
         gfxIcon(0, y, output2_mode_icon(linked_data[1].modulation.output_mode));
         gfxPrint(10, y, output2_mode_string(linked_data[1].modulation.output_mode));
-        if (linked_cursor == LinkedCursor::LINKED_OUTPUT2_MODE) gfxSpicyCursor(10, y + 8, 53, "Out4 Mode");
+        if (linked_cursor == LinkedCursor::LINKED_OUTPUT2_MODE) gfxCursor(10, y + 8, 53, "Out4 Mode");
 
         y += 10;
         gfxIcon(0, y, LINK_ICON);
         gfxPrint(10, y, "Unlink");
-        if (linked_cursor == LinkedCursor::UNLINK) gfxSpicyCursor(10, y + 8, 53);
+        if (linked_cursor == LinkedCursor::UNLINK) gfxCursor(10, y + 8, 53);
     }
 
     void draw_interface() {
-        bool can_link = EnvSeqManager::CanLink(hemisphere);
-        if (can_link && EnvSeqManager::IsLinked(hemisphere)) {
+        bool can_link = ESLink::CanLink(hemisphere);
+        if (can_link && ESLink::IsLinked(hemisphere)) {
             draw_interface_linked();
             return;
         }
@@ -1079,36 +1207,36 @@ private:
         if (DetentedIn(0)) {
             gfxIcon(0, y, MOD_ICON);
         }
-        gfxPrint(10, y, mod1_mode_string(mod1_mode));
-        if (cursor == EnvSeqCursor::MOD1_MODE) gfxSpicyCursor(10, y + 8, 40, "Mod1 Mode");
+        gfxPrint(10, y, mod_mode_string(mod_mode[0]));
+        if (cursor == EnvSeqCursor::MOD1_MODE) gfxCursor(10, y + 8, 53, "CV1 Dest");
 
         if (can_link) {
             gfxIcon(53, y, LINK_ICON);
-            if (cursor == EnvSeqCursor::LINK) gfxSpicyCursor(50, y + 8, 13);
+            if (cursor == EnvSeqCursor::LINK) gfxCursor(50, y + 8, 13);
         }
 
         y += 10;
         if (DetentedIn(1)) {
             gfxIcon(0, y, MOD_ICON);
         }
-        gfxPrint(10, y, mod2_mode_string(mod2_mode));
-        if (cursor == EnvSeqCursor::MOD2_MODE) gfxSpicyCursor(10, y + 8, 53, "Mod2 Mode");
+        gfxPrint(10, y, mod_mode_string(mod_mode[1]));
+        if (cursor == EnvSeqCursor::MOD2_MODE) gfxCursor(10, y + 8, 53, "CV2 Dest");
 
         y += 10;
         gfxIcon(0, y, output2_mode_icon(output2_mode));
         gfxPrint(10, y, output2_mode_string(output2_mode));
-        if (cursor == EnvSeqCursor::OUTPUT2_MODE) gfxSpicyCursor(10, y + 8, 53, "Out2 Mode");
+        if (cursor == EnvSeqCursor::OUTPUT2_MODE) gfxCursor(10, y + 8, 53, "Out2 Mode");
     
         y += 10;
         gfxIcon(0, y, RANDOM_ICON);
         gfxPrint(10, y, "Random");
-        if (cursor == EnvSeqCursor::RANDOM) gfxSpicyCursor(10, y + 8, 40);
+        if (cursor == EnvSeqCursor::RANDOM) gfxCursor(10, y + 8, 40);
 
         if (trigger2) {
             gfxIcon(50, y, TR_ICON);
             gfxIcon(60, y, SUB_TWO);
         }
-        if (cursor == EnvSeqCursor::TRIGGER2) gfxSpicyCursor(50, y + 8, 13);
+        if (cursor == EnvSeqCursor::TRIGGER2) gfxCursor(50, y + 8, 13);
 
         y += 10;
         gfxIcon(0, y, PhzIcons::stairs);
@@ -1117,17 +1245,17 @@ private:
         }
         gfxPrint(22, y, "/");
         gfxPrint(28 + pad(10, num_steps), y, num_steps);
-        if (cursor == EnvSeqCursor::NUM_STEPS) gfxSpicyCursor(28, y + 8, 16, "Steps");
+        if (cursor == EnvSeqCursor::NUM_STEPS) gfxCursor(28, y + 8, 16, "Steps");
 
         gfxIcon(44, y, RESET_ICON);
-        if (cursor == EnvSeqCursor::RESET) gfxSpicyCursor(44, y + 8, 10);
+        if (cursor == EnvSeqCursor::RESET) gfxCursor(44, y + 8, 10);
 
         gfxIcon(54, y, LOOP_ICON);
-        if (cursor == EnvSeqCursor::INIT) gfxSpicyCursor(54, y + 8, 10);
+        if (cursor == EnvSeqCursor::INIT) gfxCursor(54, y + 8, 10);
     }
 
     void draw_waveform() {
-        const EnvSeqManager::Step& s = steps[step_view];
+        const ESLink::Step& s = steps[step_view];
 
         const uint8_t top = 25;
         const uint8_t bottom = 51;
@@ -1160,7 +1288,7 @@ private:
         uint8_t offset = s.waveform_offset;
         bool revert = s.waveform_revert;
         bool invert = s.waveform_invert;
-        EnvSeqManager::Option option = s.waveform_option;
+        ESLink::Option option = s.waveform_option;
         uint16_t number = prepare_shape(s.shape, offset, revert, invert, option);
 
         if (osc_draw_reinit) {
@@ -1201,7 +1329,7 @@ private:
     }
 
     void draw_step_view() {
-        const EnvSeqManager::Step& s = steps[step_view];
+        const ESLink::Step& s = steps[step_view];
         uint8_t display_step = step_view + 1;
         uint8_t y = 15;
 
@@ -1401,7 +1529,7 @@ private:
             }
 
             if (item == random_menu_cursor.cursor_pos()) {
-                gfxSpicyCursor(10, y + 8, 53);
+                gfxCursor(10, y + 8, 53);
             }
         }
     }
@@ -1415,7 +1543,7 @@ private:
             steps[i].waveform_offset = 0;
             steps[i].waveform_revert = false;
             steps[i].waveform_invert = false;
-            steps[i].waveform_option = EnvSeqManager::Option::NO_OPTION;
+            steps[i].waveform_option = ESLink::Option::NO_OPTION;
             steps[i].triggers = 0;
             steps[i].clocks = 0;
             steps[i].length = 100;
@@ -1489,14 +1617,13 @@ private:
 
     // Map CV in the 0–5V range to a step index 0..(num_steps-1).
     int8_t get_cv_step(int cv) const {
-        if (num_steps <= 1) {
-            return 0;
-        }
+      if (num_steps <= 1) return 0;
 
-        cv = constrain(cv, 0, STEPSEL_MAX_CV);
-        const int idx = (static_cast<int64_t>(cv) * num_steps) / (static_cast<int64_t>(STEPSEL_MAX_CV) + 1);
-        
-        return static_cast<int8_t>(constrain(idx, 0, num_steps - 1));
+      CONSTRAIN(cv, 0, STEPSEL_MAX_CV);
+      // XXX: this is insanely overkill haha wtf
+      const int idx
+        = (static_cast<int64_t>(cv) * num_steps) / (static_cast<int64_t>(STEPSEL_MAX_CV) + 1);
+      return static_cast<int8_t>(constrain(idx, 0, num_steps - 1));
     }
 
     // Return the next step with probability > 0 which got lucky, or the next step with probability > 0, or -1 if no such step exists
@@ -1552,35 +1679,35 @@ private:
         }
     }
 
-    const char* mod1_mode_string(ModulationMode mode) {
-      return mod_mode_txt[mode];
-    }
-
-    const char* mod2_mode_string(EnvSeqManager::ModulationMode mode) {
+    const char* mod_mode_string(ESLink::ModMode mode) {
         switch (mode) {
-        case EnvSeqManager::ModulationMode::LENGTH:
+        case ESLink::ModMode::LENGTH:
             return step_param_names[StepParamCursor::STEP_PARAM_LENGTH];
-        case EnvSeqManager::ModulationMode::STEP_SEL:
+        case ESLink::ModMode::STEP_SEL:
             return "StepSel";
-        case EnvSeqManager::ModulationMode::RETRIGGER_LEVEL:
+        case ESLink::ModMode::RETRIGGER_LEVEL:
             return step_param_names[StepParamCursor::STEP_PARAM_RETRIGGER_LEVEL];
-        case EnvSeqManager::ModulationMode::MOD:
-            return "Mod";
-        case EnvSeqManager::ModulationMode::MOD_MARK:
+        case ESLink::ModMode::OFFSET:
+            return "Offset";
+        case ESLink::ModMode::MOD_MARK:
             return step_param_names[StepParamCursor::STEP_PARAM_MOD_MARK];
-        case EnvSeqManager::ModulationMode::GATE_LENGTH:
+        case ESLink::ModMode::GATE_LENGTH:
             return step_param_names[StepParamCursor::STEP_PARAM_GATE_LENGTH];
+        case ESLink::ModMode::HOLD_STEP_START:
+            return "H step";
+        case ESLink::ModMode::HOLD_SEQ_START:
+            return "H seq";
         default:
             return "";
         }
     }
 
-    const uint8_t* output2_mode_icon(EnvSeqManager::OutputMode mode) {
-        return mode == EnvSeqManager::OutputMode::GATE_STEP || mode == EnvSeqManager::OutputMode::GATE_STEP_INCL_RETRIGGERS || mode == EnvSeqManager::OutputMode::GATE_SEQUENCE ? GATE_ICON : CV_ICON;
+    const uint8_t* output2_mode_icon(ESLink::OutputMode mode) {
+        return mode == ESLink::OutputMode::GATE_STEP || mode == ESLink::OutputMode::GATE_STEP_INCL_RETRIGGERS || mode == ESLink::OutputMode::GATE_SEQUENCE ? GATE_ICON : CV_ICON;
     }
 
-    const char* output2_mode_string(EnvSeqManager::OutputMode mode) {
-      return EnvSeqManager::output_mode_txt[mode];
+    const char* output2_mode_string(ESLink::OutputMode mode) {
+      return ESLink::output_mode_txt[mode];
     }
 
     const char* shape_string(const uint8_t shape) {
@@ -1588,8 +1715,8 @@ private:
       return shape_txt[shape];
     }
 
-    const char* option_string(EnvSeqManager::Option option) {
-      return EnvSeqManager::option_txt[option];
+    const char* option_string(ESLink::Option option) {
+      return ESLink::option_txt[option];
     }
 };
 
