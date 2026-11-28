@@ -27,6 +27,7 @@ namespace HS {
   const char* error_text = nullptr;
 
   int preset_id = -1;
+  int audio_preset_id = -1;
 
   int q_edit = 0; // edit cursor for quantizer popup, 0 = not editing
   uint8_t qview = 0; // which quantizer's setting is shown in popup
