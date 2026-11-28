@@ -624,7 +624,7 @@ void SerialHandler() {
       }
 
       // upper byte of 2-byte commands
-      switch (cmd_bytes[2]) {
+      switch (cmd_bytes[1]) {
         case '~': // inject button/encoder events
           RemoteControl(c);
           continue;
