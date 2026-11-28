@@ -234,7 +234,7 @@ namespace HS {
 
   extern DigitalInputMap jump_trig_;
 
-  extern int preset_id;
+  extern int preset_id, audio_preset_id;
 
   extern uint8_t midi_thru_disable;
   extern uint8_t midi_clkrx_disable;

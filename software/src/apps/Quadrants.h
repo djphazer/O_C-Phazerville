@@ -44,6 +44,7 @@ public:
         //bank_filename[16] = "BANK_000.DAT";
         bank_num = 0;
         preset_id = -1;
+        audio_preset_id = -1;
         queued_preset = -1;
         preset_cursor = 0;
 
@@ -72,7 +73,7 @@ public:
         SetBank(bank_num);
 
         if (preset_id < 0) {
-          LoadFromPreset(queued_preset < 0 ? 0 : queued_preset);
+          LoadFromPreset((queued_preset < 0 ? 0 : queued_preset) + AUDIO_MAGIC_OFFSET*2);
           queued_preset = -1;
         }
 
@@ -193,6 +194,7 @@ public:
     void StoreToPreset(int id);
     void store_to_preset(int id) {
         preset_id = id;
+        audio_preset_id = id;
         // preset id is upper 5 bits - 32 presets per bank
         uint16_t preset_key = id << 11;
 
@@ -422,6 +424,7 @@ public:
         PokePopup(PRESET_POPUP, OC::Strings::capital_letters[id]);
     }
     void load_audio(int id) {
+        audio_preset_id = id;
         audio_app.LoadPreset(id);
         PokePopup(PRESET_POPUP, OC::Strings::capital_letters[id]);
     }
@@ -1052,7 +1055,7 @@ public:
     }
     void ShowPresetSelector() {
       config_cursor = LOAD_PRESET;
-      preset_cursor = preset_id + 1;
+      preset_cursor = (view_state == AUDIO_SETUP ? audio_preset_id : preset_id) + 1;
     }
 
     // this toggles the view on a given side
@@ -1414,7 +1417,7 @@ private:
           case DELETE_PRESET:
           case SAVE_PRESET:
           case LOAD_PRESET:
-            preset_cursor = preset_id + 1;
+            preset_cursor = (view_state == AUDIO_SETUP ? audio_preset_id : preset_id) + 1;
             break;
 
           case AUTO_SAVE:
@@ -1993,13 +1996,13 @@ void AppQuadrants::StoreToPreset(int id) {
 }
 FLASHMEM
 void AppQuadrants::LoadFromPreset(int id) {
-  if (id > AUDIO_MAGIC_OFFSET * 2 && id - AUDIO_MAGIC_OFFSET * 2 < QUAD_PRESET_COUNT) {
+  if (id >= AUDIO_MAGIC_OFFSET * 2 && id - AUDIO_MAGIC_OFFSET * 2 < QUAD_PRESET_COUNT) {
     // load both
     load_audio(id - AUDIO_MAGIC_OFFSET * 2);
     load_from_preset(id - AUDIO_MAGIC_OFFSET * 2);
     return;
   }
-  if (id > AUDIO_MAGIC_OFFSET && id - AUDIO_MAGIC_OFFSET < QUAD_PRESET_COUNT) {
+  if (id >= AUDIO_MAGIC_OFFSET && id - AUDIO_MAGIC_OFFSET < QUAD_PRESET_COUNT) {
     // audio only
     load_audio(id - AUDIO_MAGIC_OFFSET);
     return;
