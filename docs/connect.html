@@ -23,6 +23,7 @@
   [hidden] { display:none !important; }   /* hidden must beat display:flex/grid */
 
   #serial { display:grid; justify-content:center; }
+  .btn-grid { display:grid; grid-template-columns:repeat(3, max-content); gap:10px; justify-content:center; }
   .grid { display:grid; grid-template-columns:repeat(2, max-content); gap:10px;
           justify-content:center; padding:20px; }
   .grid-col { display:flex; flex-direction:column; align-items:center; gap:10px; padding:0px; }
@@ -74,23 +75,42 @@
     <span id="status">Web Serial: click Connect and pick the module's serial port.</span>
   </div>
 
-  <div id="mainview" class="grid">
-    <div id="control">
+  <div id="control">
+    <div class="btn-grid">
+      <button id="l-ccw-btn">◀</button>
+      <button id="l-btn">L-enc</button>
+      <button id="l-cw-btn">▶</button>
+    </div>
+    <span class="sep"></span>
+    <div class="btn-grid">
       <button id="a-btn">A</button>
       <button id="ab-btn">A+B</button>
       <button id="b-btn">B</button>
+
       <button id="ax-btn">A+X</button>
+      <span>&nbsp;</span>
+      <button id="by-btn">B+Y</button>
+
       <button id="x-btn">X</button>
       <button id="xy-btn">X+Y</button>
       <button id="y-btn">Y</button>
-      <button id="by-btn">B+Y</button>
-      <button id="overview-btn">A+Y</button>
-      <button id="z-btn">Z</button>
-      <button id="l-btn">L-enc</button>
-      <button id="r-btn">R-enc</button>
     </div>
-    <br />
-    <div id="screenX" class="oled clickable cell">
+    <span class="sep"></span>
+    <div class="grid-col">
+      <button id="overview-btn">A+Y (Overview)</button>
+      <button id="z-btn">Z (Clock)</button>
+      <button id="dual-btn">L+R (dual enc)</button>
+    </div>
+    <span class="sep"></span>
+    <div class="btn-grid">
+      <button id="r-ccw-btn">◀</button>
+      <button id="r-btn">R-enc</button>
+      <button id="r-cw-btn">▶</button>
+    </div>
+  </div>
+
+  <div id="mainview" class="grid">
+    <div id="screenX" class="oled cell">
       <canvas></canvas>
       <div class="hint">Live UI</div>
     </div>
@@ -122,6 +142,12 @@
 
   <div id="serial" hidden="">
     <div class="hint">Serial Console Log</div>
+    <div class="btn-grid">
+      <button id="clr-btn">Clear</button>
+      <button id="lfs-btn">LFS Files</button>
+      <button id="sdcard-btn">SD Files</button>
+      <button id="crash-btn">Crash Log</button>
+    </div>
     <div id="consoleview"></div>
   </div>
 
@@ -159,7 +185,7 @@ function drawSimple(cv, source, frozen){
 
 function drawFrame(screen){
   const cv = document.querySelector("#screen"+screen+" canvas");
-  const sc = Math.max(1, Math.min(12, Math.floor(Math.min((window.innerWidth - 80) / OLED_W, (window.innerHeight - 200) / OLED_H)))) / 2;
+  const sc = Math.max(1, Math.min(9, Math.floor(Math.min((window.innerWidth - 80) / OLED_W, (window.innerHeight - 200) / OLED_H)))) / 2;
   if (cv.width !== OLED_W*sc || cv.height !== OLED_H*sc) { cv.width = OLED_W*sc; cv.height = OLED_H*sc; }
   if (live_view[screen]) drawSimple(cv, live_view[screen], live_freeze[screen]);
 }
@@ -200,6 +226,7 @@ function buildScreen(frame){
 let pause_loop = false; // a way to make it wait
 let loop_err_count = 0; // to detect a dead link
 let sayhey = false;
+let cmd_q = "";
 let viewmode = 0; // 0 = Main, 1 = Quad, 2 = console
 
 async function loop(){
@@ -209,6 +236,13 @@ async function loop(){
     try {
       if (pause_loop) { await sleep(15); continue; }
       if (document.hidden) { await sleep(250); continue; }
+
+      if (cmd_q) {
+        const t = await transactText(cmd_q);
+        if (t) appendConsole(t);
+        cmd_q = "";
+        await sleep(100);
+      }
 
       // check messages
       while (inbox.length) {
@@ -232,7 +266,7 @@ async function loop(){
             if (f) {
               live_view[0] = buildScreen(f);
               const cv = document.querySelector("#screenX canvas");
-              const sc = Math.max(1, Math.min(12, Math.floor(Math.min((window.innerWidth - 80) / OLED_W, (window.innerHeight - 200) / OLED_H))));
+              const sc = Math.max(1, Math.min(9, Math.floor(Math.min((window.innerWidth - 80) / OLED_W, (window.innerHeight - 200) / OLED_H))));
               if (cv.width !== OLED_W*sc || cv.height !== OLED_H*sc) { cv.width = OLED_W*sc; cv.height = OLED_H*sc; }
               drawSimple(cv, live_view[0], false);
               setTag("LIVE");
@@ -306,7 +340,13 @@ async function pump(){
     }
   }
 }
-function flushInput(){ inbox.length = 0; rxBuf = ""; }
+function flushInput(){
+  while (inbox.length) {
+    appendConsole(inbox.shift());
+  }
+  inbox.length = 0;
+  rxBuf = "";
+}
 
 async function transactText(cmd, timeoutMs=100){
   flushInput();
@@ -462,18 +502,19 @@ async function _recover(){
 }
 
 function switchTo(v){
-  if (0 == v) {
+  if (0 == v) { // main
     $("mainview").hidden = false;
+    $("mainbtn").disabled = true;
     $("quadview").hidden = true;
-    $("serial").hidden = true;
-  } else if (1 == v) {
+    $("quadbtn").disabled = false;
+  } else if (1 == v) { // quad
     $("mainview").hidden = true;
+    $("mainbtn").disabled = false;
     $("quadview").hidden = false;
-    $("serial").hidden = true;
+    $("quadbtn").disabled = true;
   } else if (2 == v) {
-    $("mainview").hidden = true;
-    $("quadview").hidden = true;
-    $("serial").hidden = false;
+    $("serial").hidden = !$("serial").hidden;
+    return;
   }
   viewmode = v;
 }
@@ -485,6 +526,11 @@ function toggle_controls(){
 async function sendControl(sel){
   if (!writer) return;
   try { await writer.write(enc.encode("~" + sel)); } catch(e){}
+}
+async function sendCmd(cmd){
+  if (!writer) return;
+  try { await writer.write(enc.encode(cmd)); } catch(e){}
+  await sleep(100);
 }
 
 // ---- save PNG ---------------------------------------------------------------------
@@ -528,18 +574,32 @@ $("screen1").onclick = ()=>{ freezeScreen(1); };
 $("screen2").onclick = ()=>{ freezeScreen(2); };
 $("screen3").onclick = ()=>{ freezeScreen(3); };
 
-$("a-btn").onclick = ()=>{ sendControl("a"); };
+$("a-btn").onclick = (e)=>{ sendControl(e.ctrlKey?"a~a": (e.shiftKey?"A":"a")); };
+$("b-btn").onclick = (e)=>{ sendControl(e.ctrlKey?"b~b": e.shiftKey?"B":"b"); };
+$("x-btn").onclick = (e)=>{ sendControl(e.ctrlKey?"x~x": e.shiftKey?"X":"x"); };
+$("y-btn").onclick = (e)=>{ sendControl(e.ctrlKey?"y~y": e.shiftKey?"Y":"y"); };
+$("z-btn").onclick = (e)=>{ sendControl(e.ctrlKey?"z~z": e.shiftKey?"Z":"z"); };
+
 $("ab-btn").onclick = ()=>{ sendControl("^"); };
-$("b-btn").onclick = ()=>{ sendControl("b"); };
 $("ax-btn").onclick = ()=>{ sendControl("<"); };
-$("x-btn").onclick = ()=>{ sendControl("x"); };
 $("xy-btn").onclick = ()=>{ sendControl("v"); };
-$("y-btn").onclick = ()=>{ sendControl("y"); };
 $("by-btn").onclick = ()=>{ sendControl(">"); };
 $("overview-btn").onclick = ()=>{ sendControl("|"); };
-$("z-btn").onclick = ()=>{ sendControl("z"); };
-$("l-btn").onclick = ()=>{ sendControl("l"); };
-$("r-btn").onclick = ()=>{ sendControl("r"); };
+$("dual-btn").onclick = ()=>{ sendControl("_"); };
+
+$("l-btn").onclick = (e)=>{ sendControl(e.shiftKey?"L":"l"); };
+$("l-ccw-btn").onclick = ()=>{ sendControl("("); };
+$("l-cw-btn").onclick = ()=>{ sendControl(")"); };
+$("r-btn").onclick = (e)=>{ sendControl(e.shiftKey?"R":"r"); };
+$("r-ccw-btn").onclick = ()=>{ sendControl("["); };
+$("r-cw-btn").onclick = ()=>{ sendControl("]"); };
+
+$("clr-btn").onclick = clearConsole;
+$("lfs-btn").onclick = ()=>{ cmd_q = "l"; };
+$("sdcard-btn").onclick = ()=>{ cmd_q = "s"; };
+$("crash-btn").onclick = ()=>{ cmd_q = "?"; };
+
+switchTo(0);
 
 </script>
 
