@@ -1031,7 +1031,7 @@ public:
             // hold down X or Y to change applet with encoder
             ChangeApplet(slot, increment);
             SetApplet(slot, next_applet_index[slot]);
-            OC::ui.SetButtonIgnoreMask();
+            OC::ui.SetButtonIgnoreMask(event.mask);
         } else {
             active_applet[slot]->OnEncoderMove(increment);
         }
@@ -1790,7 +1790,7 @@ void AppQuadrants::HandleButtonEvent(const UI::Event &event) {
         select_mode = -1;
         isEditing = false;
         ClearEditInputMap();
-        OC::ui.SetButtonIgnoreMask(); // ignore release and long-press
+        OC::ui.SetButtonIgnoreMask(event.mask); // ignore release and long-press
         return;
       }
 
@@ -1814,7 +1814,7 @@ void AppQuadrants::HandleButtonEvent(const UI::Event &event) {
     if (CheckButtonCombo(OC::CONTROL_BUTTON_A | OC::CONTROL_BUTTON_Y) ||
         CheckButtonCombo(OC::CONTROL_BUTTON_X | OC::CONTROL_BUTTON_B)) {
       view_state = OVERVIEW;
-      OC::ui.SetButtonIgnoreMask();
+      OC::ui.SetButtonIgnoreMask(event.mask);
       return;
     }
 
@@ -1841,7 +1841,7 @@ void AppQuadrants::HandleButtonEvent(const UI::Event &event) {
           select_mode = -1;
         }
 
-        OC::ui.SetButtonIgnoreMask();
+        OC::ui.SetButtonIgnoreMask(event.mask);
         break;
       }
       if (HS::midi_edit) {
@@ -1859,7 +1859,7 @@ void AppQuadrants::HandleButtonEvent(const UI::Event &event) {
           HS::popup_tick = 0;
           select_mode = -1;
         }
-        OC::ui.SetButtonIgnoreMask();
+        OC::ui.SetButtonIgnoreMask(event.mask);
         break;
       }
 
@@ -1882,20 +1882,20 @@ void AppQuadrants::HandleButtonEvent(const UI::Event &event) {
             select_mode = -1;
             isEditing = false;
             ClearEditInputMap();
-            OC::ui.SetButtonIgnoreMask(); // ignore release and long-press
+            OC::ui.SetButtonIgnoreMask(event.mask); // ignore release and long-press
           } else {
             const HEM_SIDE slot = ButtonToSlot(event);
             // cancel other view layers
             if (view_state != APPLETS && view_state != APPLET_FULLSCREEN
                 && view_state != OVERVIEW) {
               view_state = APPLETS;
-              OC::ui.SetButtonIgnoreMask();
+              OC::ui.SetButtonIgnoreMask(event.mask);
               break;
             }
             // A/B/X/Y buttons becomes aux button while editing a param
             if (SlotIsVisible(slot) && active_applet[slot]->EditMode()) {
               active_applet[slot]->AuxButton();
-              OC::ui.SetButtonIgnoreMask();
+              OC::ui.SetButtonIgnoreMask(event.mask);
               break;
             }
 
@@ -1905,7 +1905,7 @@ void AppQuadrants::HandleButtonEvent(const UI::Event &event) {
                 // This is a double-click on one button.
                 SetAppletConfig(slot);
                 click_tick = 0;
-                OC::ui.SetButtonIgnoreMask(); // ignore button release
+                OC::ui.SetButtonIgnoreMask(event.mask); // ignore button release
                 return;
             }
 
@@ -1915,7 +1915,7 @@ void AppQuadrants::HandleButtonEvent(const UI::Event &event) {
             if (view_state == APPLET_CONFIG) {
                 if (zoom_slot != slot) SetAppletConfig(slot);
                 else ExitFullScreen(); // Exit if same button is clicked
-                OC::ui.SetButtonIgnoreMask(); // ignore release
+                OC::ui.SetButtonIgnoreMask(event.mask); // ignore release
             }
             if (view_state == OVERVIEW) {
               // TODO: what do A/B/X/Y do in the Overview? modifiers?
