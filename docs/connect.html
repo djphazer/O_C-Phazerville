@@ -28,7 +28,7 @@
           justify-content:center; padding:20px; }
   .grid-col { display:flex; flex-direction:column; align-items:center; gap:10px; padding:0px; }
   .cell { display:flex; flex-direction:column; gap:10px; background:#0a0a0c;
-          border:1px solid #1d1d24; border-radius:10px; padding:20px; }
+          border:3px solid #1d1d24; border-radius:10px; padding:20px; }
 
   canvas { image-rendering:pixelated; display:block;
             /* Black stays black; white shifts to a vibrant blue */
@@ -36,14 +36,16 @@
   }
   .clickable { cursor:pointer; }
 
+  #console { overflow:scroll; scrollbar-width:thin; max-height:1000px; max-width:1000px;
+             gap:18px; padding:12px; background:#0c0c0e; border:1px solid #222; }
   #consoleview { white-space:pre; display:block;
-                 gap:18px; align-items:center; justify-content:center;
-                 padding:12px; background:#0c0c0e; border:1px solid #222; }
+                 align-items:center; justify-content:center; }
 
   #control { display:flex; flex-wrap:wrap; gap:18px; align-items:center; justify-content:center;
              padding:12px; background:#0c0c0e; border-top:1px solid #222; }
   .hint { text-align:center; align-items:center; font-size:11px; color:#555; }
   .frozen { opacity:50%; }
+  .viewing { border: 3px dotted green; }
 
   /* for native F11 fullscreen */
   @media (display-mode: fullscreen) {
@@ -52,6 +54,7 @@
     .grid { gap:8px; }
     .grid-col { gap:0px; padding:0px; }
     .frozen { display: none; }
+    .viewing canvas { border: 3px dotted green; }
   }
   /* for programmatic fullscreen, just in case */
   html:fullscreen #bar { display: none; }
@@ -66,9 +69,10 @@
     <span class="sep"></span>
     <button id="mainbtn" title="mirror of the module screen">Main</button>
     <button id="quadbtn" title="four views at once">Quad</button>
-    <button id="serialcon">Console</button>
     <span class="sep"></span>
-    <button id="t-control">Control</button>
+    <button id="serialcon">Console</button>
+    <button id="t-control">Controls</button>
+    <span class="sep"></span>
     <button id="save" disabled="">Save PNG</button>
     <span class="sep"></span>
     <button id="hey" disabled="">hey.</button>
@@ -142,13 +146,15 @@
 
   <div id="serial" hidden="">
     <div class="hint">Serial Console Log</div>
-    <div class="btn-grid">
+    <div>
       <button id="clr-btn">Clear</button>
       <button id="lfs-btn">LFS Files</button>
       <button id="sdcard-btn">SD Files</button>
       <button id="crash-btn">Crash Log</button>
     </div>
-    <div id="consoleview"></div>
+    <div id="console">
+      <div id="consoleview"></div>
+    </div>
   </div>
 
 <script>
@@ -158,7 +164,7 @@ const enc = new TextEncoder();
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
 const setStatus = t => $("status").textContent = t;
 const setTag = t => $("tag").textContent = t;
-const appendConsole = t => $("consoleview").textContent += t + "\n";
+const appendConsole = t => { if (t.length < 400) $("consoleview").textContent += t + "\n"; };
 const clearConsole = ()=> $("consoleview").textContent = "";
 
 // dimensions of a standard framebuffer in firmware v2.1+
@@ -199,6 +205,12 @@ function freezeScreen(screen){
   live_freeze[screen] = true;
   drawFrame(screen);
   $("screen"+screen).classList.toggle("frozen", true);
+}
+function setView(v){
+  $("screen0").classList.toggle("viewing", v=="0");
+  $("screen1").classList.toggle("viewing", v=="1");
+  $("screen2").classList.toggle("viewing", v=="2");
+  $("screen3").classList.toggle("viewing", v=="3");
 }
 
 function buildScreen(frame){
@@ -276,6 +288,10 @@ async function loop(){
           }
         case 1: // Quad view - four screens
           {
+            if (0 == loop_phase % 16) {
+              const sel = await transactText("S?");
+              if (sel) setView(sel);
+            }
             // Framebuffer refresh - one of 4 screens - 128x64 px
             const screen = loop_phase % 4;
             if (!live_freeze[screen]) {
@@ -370,6 +386,7 @@ async function transactFrame(cmd, expectBytes, timeoutMs=600){
     while (inbox.length) {
       const line = inbox.shift();
       if (line.length % 2 === 0 && line.length/2 === expectBytes) return decodeFrame(line);
+      else appendConsole(line);
     }
     await sleep(1);
   }

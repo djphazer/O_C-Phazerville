@@ -589,10 +589,10 @@ static void RemoteControl(int sel) {
   }
 }
 
+static size_t cap_idx = 0;
+
 FLASHMEM __attribute__((noinline))
 void SerialHandler() {
-  static size_t cap_idx = 0;
-  static elapsedMicros cap_send_time = 0;
   static bool unlocked = false;
 
   if (Serial && Serial.available() > 0) {
@@ -607,6 +607,9 @@ void SerialHandler() {
 
       // handle full 4-byte commands - more destructive commands go here
       switch (cmd) {
+        case FOURCCS("!weP"): // lock the door behind you if you want
+          unlocked = false;
+          continue;
         case FOURCCS("hey."):
           Serial.println(OC::Strings::greetings[random(4)]);
           //Serial.println("Hello, person. Welcome to this place.");
@@ -650,8 +653,13 @@ void SerialHandler() {
         case TWOCCS("S2"):
         case TWOCCS("S3"):
           capscreen = c - '0';
+        case TWOCCS("SS"): // single view mode
           capreq = true;
-          break;
+          continue;
+
+        case TWOCCS("S?"): // which screen are we currently viewing?
+          Serial.printf("%u\n", display::frame_buffer.get_screen_view());
+          continue;
 
         // TODO: full array of applet names, current config data, etc.
       }
@@ -748,7 +756,11 @@ void SerialHandler() {
       cap_idx = 0;
     }
   }
+} // SerialHandler
 
+FLASHMEM __attribute__((noinline))
+void CaptureHandler() {
+  static elapsedMicros cap_send_time = 0;
   // check for frame buffer to have capture data ready
   const uint8_t *capture_data = display::frame_buffer.captured();
   if (capture_data && cap_send_time > 950) {
@@ -774,7 +786,7 @@ void SerialHandler() {
     }
   }
 
-} // SerialHandler
+}
 
 void Redraw() {
   using namespace OC;
@@ -909,6 +921,11 @@ FLASHMEM __attribute__((noinline)) void loop() {
     thisUSB.Task();
 #endif
 
+    if (Serial) {
+      SerialHandler();
+      CaptureHandler();
+    }
+
     // Take care of queued tasks from ISR - frequently!
     OC::CORE::FlushTasks();
 
@@ -925,6 +942,11 @@ FLASHMEM __attribute__((noinline)) void loop() {
     if (CORE::app_loop_enabled)
       app_switcher.current_app()->DispatchLoop();
 
+    // give frame cap another chance in here
+    if (Serial) {
+      CaptureHandler();
+    }
+
     // -- Process MIDI
     HS::midi_timeout = 0;
     // top-level MIDI-to-CV handling - alters frame outputs
@@ -933,6 +955,7 @@ FLASHMEM __attribute__((noinline)) void loop() {
     HS::ProcessMIDI(usbHostMIDI[0]);
     HS::ProcessMIDI(usbHostMIDI[1]);
     if (MIDI_Uses_Serial8) HS::ProcessMIDI(MIDI1);
+    thisUSB.Task();
 #ifdef USB_GAMEPAD
     // gamepad is a lot like midi, too
     ProcessGamepad(joystick);
@@ -970,8 +993,6 @@ FLASHMEM __attribute__((noinline)) void loop() {
     // handle MTP Disk requests
     MTP.loop();
 #endif
-
-    if (Serial) SerialHandler();
 
   } // while true
 }
