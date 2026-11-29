@@ -238,23 +238,20 @@ public:
   }
 
   void HandleEncoderButtonEvent(const UI::Event& event) {
-    if (event.mask == (OC::CONTROL_BUTTON_L | OC::CONTROL_BUTTON_R)) {
-      // check ready_for_press to suppress double events on button combos
-      if (cursor[0] == cursor[1] && ready_for_press) {
+    if ((event.type == UI::EVENT_BUTTON_DOWN) &&
+        event.mask == (OC::CONTROL_BUTTON_L | OC::CONTROL_BUTTON_R)) {
+      if (cursor[0] == cursor[1]) {
         int c = cursor[0];
         stereo ^= 1 << c;
 
         SwapMonoStereo(c);
       }
       // Prevent press detection when doing a button combo
-      ready_for_press = false;
-    } else if (event.type == UI::EVENT_BUTTON_PRESS && ready_for_press) {
-      if (event.control == OC::CONTROL_BUTTON_L)
-        HandleEncoderPress(LEFT_HEMISPHERE);
-      if (event.control == OC::CONTROL_BUTTON_R)
-        HandleEncoderPress(RIGHT_HEMISPHERE);
-    } else if (event.type == UI::EVENT_BUTTON_DOWN) {
-      ready_for_press = true;
+      event.IgnoreRelease();
+    }
+    if (event.type == UI::EVENT_BUTTON_PRESS) {
+      if (event.control == OC::CONTROL_BUTTON_L) HandleEncoderPress(LEFT_HEMISPHERE);
+      if (event.control == OC::CONTROL_BUTTON_R) HandleEncoderPress(RIGHT_HEMISPHERE);
     }
   }
 
@@ -550,7 +547,6 @@ private:
   array<array<AudioConnection_F32, Slots + 1>, 2> peak_conns;
   array<array<float, Slots + 1>, 2> lpf_peak_db;
 
-  bool ready_for_press = false;
   size_t total, user, free;
 
   uint32_t last_update = 0;
