@@ -23,7 +23,6 @@
 #ifndef UI_EVENTS_H_
 #define UI_EVENTS_H_
 
-#include <Arduino.h>
 #include <stdint.h>
 
 namespace UI {
@@ -72,6 +71,8 @@ struct Event {
   const bool IsRelease() const { return type == EVENT_BUTTON_RELEASE; }
   const bool IsLongPress() const { return type == EVENT_BUTTON_LONG_PRESS; }
   const bool IsLongRelease() const { return type == EVENT_BUTTON_LONG_RELEASE; }
+
+  void IgnoreRelease() const;
 };
 
 }; // namespace UI

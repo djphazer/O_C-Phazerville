@@ -351,3 +351,7 @@ UiMode Ui::Splashscreen(bool &reset_settings, uint8_t phase) {
 }
 
 } // namespace OC
+
+void UI::Event::IgnoreRelease() const {
+  OC::ui.IgnoreUntilRelease(mask);
+}
