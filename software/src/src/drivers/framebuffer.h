@@ -81,6 +81,9 @@ public:
   void set_screen_view(size_t s) {
     page_ = 8 * (s & (kNumScreens - 1));
   }
+  const uint8_t get_screen_view() const {
+    return page_ / 8;
+  }
   // I think this offers 8px row offsets...
   void set_page_view(size_t p) {
     CONSTRAIN(p, 0, (kNumScreens - 1) * 8);
