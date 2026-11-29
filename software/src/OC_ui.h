@@ -148,8 +148,8 @@ public:
     chord_hold_    |= buttons &  down;
     chord_release_ |= buttons & ~down;
   }
-  inline void SetButtonIgnoreMask() {
-    IgnoreUntilRelease(button_down_ | button_state_);
+  inline void SetButtonIgnoreMask(uint16_t mask = 0) {
+    IgnoreUntilRelease(button_down_ | button_state_ | mask);
   }
 
   inline void IgnoreButton(UiControl control) {
