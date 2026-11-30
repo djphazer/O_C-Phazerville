@@ -17,15 +17,8 @@
 //  - Live OLED Visuals: voice activity dots, live note flash on M:, header MIDI indicator
 // ============================================================================
 
-#include <Arduino.h>
-#include <AudioStream.h>
-#include <arm_math.h>
-#include "braids/macro_oscillator.h"
-#include "HSUtils.h"
 #include "HemisphereAudioApplet.h"
-#include "dsputils_arm.h"
-#include "CVInputMap.h"
-#include "Audio/AudioPassthrough.h"
+#include "braids/macro_oscillator.h"
 
 static const char* const braids_model_names[] = {
     "CSAW",   // 0: Complex Saw (supersaw + multiplier)
@@ -478,10 +471,10 @@ private:
 };
 
 // Independent dual-mono instance streams in DMAMEM
+// I guess we can't have more than 1 instance per channel...
 static DMAMEM AudioBraidsStream braids_streams[2];
-static DMAMEM AudioPassthrough<MONO> braids_dummy_input;
 
-class BraidsVoiceApplet : public HemisphereAudioApplet {
+class BraidsVoiceApplet : public HemisphereAudioAppletF32 {
 public:
     const char* applet_name() { return "Braids"; }
 
@@ -509,6 +502,12 @@ public:
         stream().set_release(release_time * 0.01f);
         stream().set_voice_mode((BraidsVoiceMode)voice_mode_idx);
         update_gain();
+
+        PatchCableF32(InputF32(), 0, InputStream(), 0);
+        // TODO: mixer for passthru
+        PatchCable(InputStream(), 0, stream(), 0);
+        PatchCable(stream(), 0, OutputStream(), 0);
+        PatchCableF32(OutputStream(), 0, OutputF32(), 0);
     }
 
     void Unload() override {
@@ -537,35 +536,35 @@ public:
         return input_source;
     }
 
-    void OnMIDIMessage(uint8_t channel, uint8_t message, uint8_t data1, uint8_t data2) override {
+    void OnMIDIMessage(const MIDIMessage &msg) override {
         // Universal Stop / Panic handling
-        if (message == 0xFC || ((message & 0xF0) == 0xB0 && (data1 == 120 || data1 == 123))) {
+        if (msg.message == 0xFC || ((msg.message & 0xF0) == 0xB0 && (msg.data1 == 120 || msg.data1 == 123))) {
             stream().all_notes_off();
             return;
         }
 
         if (midi_channel == 0) return;
-        if (midi_channel >= 1 && midi_channel <= 16 && channel != midi_channel) return;
+        if (midi_channel >= 1 && midi_channel <= 16 && msg.channel != midi_channel) return;
 
         uint8_t cur_src = get_effective_input_source();
         if (cur_src == INPUT_SRC_CV) return;
 
-        uint8_t status = message & 0xF0;
+        uint8_t status = msg.message & 0xF0;
         if (status == 0x90) {
-            if (data2 > 0) {
+            if (msg.data2 > 0) {
                 last_midi_rx_tick = millis();
-                last_midi_rx_ch = channel;
-                last_midi_rx_note = data1;
-                stream().midi_note_on(data1, data2);
+                last_midi_rx_ch = msg.channel;
+                last_midi_rx_note = msg.data1;
+                stream().midi_note_on(msg.data1, msg.data2);
             } else {
-                stream().midi_note_off(data1);
+                stream().midi_note_off(msg.data1);
             }
         } else if (status == 0x80) {
-            stream().midi_note_off(data1);
+            stream().midi_note_off(msg.data1);
         } else if (status == 0xE0) {
             last_midi_rx_tick = millis();
-            last_midi_rx_ch = channel;
-            int bend_val = ((int)data2 << 7) | (int)data1; // 0..16383, 8192 center
+            last_midi_rx_ch = msg.channel;
+            int bend_val = ((int)msg.data2 << 7) | (int)msg.data1; // 0..16383, 8192 center
             midi_pitch_bend_units = ((float)(bend_val - 8192) * (1.0f / 8192.0f)) * 256.0f; // +/- 2 semitones
         }
     }
@@ -630,8 +629,6 @@ public:
     }
 
     void View() override {
-        gfxHeader(applet_name());
-
         // Header voice activity dots
         int max_dots = (voice_mode_idx == BRAIDS_VOICE_MODE_MONO) ? 1 : NUM_BRAIDS_POLY;
         uint8_t v_mask = stream().get_active_voice_mask();
@@ -878,14 +875,6 @@ public:
         help[HELP_OUT2]     = "Audio R";
         help[HELP_EXTRA1]   = "MIDI Ch / Poly";
         help[HELP_EXTRA2]   = "In: CV / MIDI";
-    }
-
-    AudioStream* InputStream() override {
-        return &braids_dummy_input;
-    }
-
-    AudioStream* OutputStream() override {
-        return &stream();
     }
 
     void OnDataRequest(std::array<uint64_t, CONFIG_SIZE>& data) override {
