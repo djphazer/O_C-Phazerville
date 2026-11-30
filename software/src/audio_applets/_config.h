@@ -49,7 +49,7 @@
 #include "WTVCOApplet.h"
 #include "HarmOscApplet.h"
 #include "AbyssApplet.h"
-#include "AnimorfApplet.h"
+//#include "AnimorfApplet.h"
 
 #undef applet_name
 #undef applet_icon
@@ -76,7 +76,7 @@ constexpr Registry mono_applets = Registry<HemisphereAudioApplet, NUM_SLOTS * 2
     , DeclareFancyApplet<FilterFolderApplet>
     , DeclareFancyApplet<DelayApplet>
     , DeclareFancyApplet<AbyssApplet>
-    , DeclareFancyApplet<AnimorfApplet>
+    // , DeclareFancyApplet<AnimorfApplet>
     , DeclareFancyApplet<PhazerApplet>
     // , DeclareFancyApplet<ReverbApplet>
     , DeclareFancyApplet<BungverbApplet>
@@ -105,7 +105,7 @@ constexpr Registry stereo_applets = Registry<HemisphereAudioApplet, NUM_SLOTS
   , DeclareFancyApplet<ThreeBandzApplet>
   , DeclareFancyApplet<DelayApplet>
   , DeclareFancyApplet<AbyssApplet>
-  , DeclareFancyApplet<AnimorfApplet>
+  // , DeclareFancyApplet<AnimorfApplet>
   , DeclareFancyApplet<LadderApplet>
   , DeclareFancyApplet<FilterFolderApplet>
   , DeclareFancyApplet<WavPlayerApplet>
