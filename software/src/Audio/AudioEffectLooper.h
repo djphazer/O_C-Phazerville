@@ -3,9 +3,6 @@
 #include <Arduino.h>
 #include <AudioStream.h>
 #include <arm_math.h>
-#include <cmath>
-#include <cstdlib>
-#include <cstring>
 
 extern "C" uint8_t external_psram_size;
 extern "C" void* extmem_malloc(size_t);
