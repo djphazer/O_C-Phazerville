@@ -7,7 +7,7 @@
 // ============================================================================
 
 #include <Arduino.h>
-#include <AudioStream.h>
+#include "AudioStream_F32.h"
 #include <arm_math.h>
 #include <algorithm>
 #include <cmath>
@@ -269,7 +269,7 @@ private:
 
 } // namespace clouds_reverb
 
-class AudioEffectCloudsReverb : public AudioStream {
+class AudioEffectCloudsReverb : public AudioStream_F32 {
 public:
     static const size_t BUFFER_SIZE = 32768; // 64 KB int16 buffer
 
@@ -287,7 +287,7 @@ public:
         E::Reserve<7173> > > > > > > > > > ReverbMemory;
 
     AudioEffectCloudsReverb()
-        : AudioStream(2, input_queue_array),
+        : AudioStream_F32(2, input_queue_array),
           buffer_(nullptr),
           arena_in_psram_(false),
           input_gain_(0.5f),
@@ -344,25 +344,25 @@ public:
     void setGains(float dry, float wet) { dry_gain_ = dry; wet_gain_ = wet; }
 
     void update(void) override {
-        audio_block_t* inL = receiveReadOnly(0);
-        audio_block_t* inR = receiveReadOnly(1);
+        audio_block_f32_t* inL = receiveReadOnly_f32(0);
+        audio_block_f32_t* inR = receiveReadOnly_f32(1);
 
         if (!buffer_) {
-            if (inL) release(inL);
-            if (inR) release(inR);
+            if (inL) AudioStream_F32::release(inL);
+            if (inR) AudioStream_F32::release(inR);
             return;
         }
 
-        audio_block_t* outL = allocate();
-        audio_block_t* outR = mono_mode_ ? nullptr : allocate();
+        audio_block_f32_t* outL = allocate_f32();
+        audio_block_f32_t* outR = mono_mode_ ? nullptr : allocate_f32();
         if (!outL && !outR) {
-            if (inL) release(inL);
-            if (inR) release(inR);
+            if (inL) AudioStream_F32::release(inL);
+            if (inR) AudioStream_F32::release(inR);
             return;
         }
 
-        const int16_t* pl = inL ? inL->data : nullptr;
-        const int16_t* pr = inR ? inR->data : pl; // if ch1 unconnected, normalizes to ch0
+        const float32_t* pl = inL ? inL->data : nullptr;
+        const float32_t* pr = inR ? inR->data : pl; // if ch1 unconnected, normalizes to ch0
 
         const float kap = diffusion_;
         const float klp = lp_;
@@ -388,8 +388,8 @@ public:
         E::Context c;
 
         for (int n = 0; n < AUDIO_BLOCK_SAMPLES; ++n) {
-            float dry_l = pl ? pl[n] * (1.0f / 32768.0f) : 0.0f;
-            float dry_r = pr ? pr[n] * (1.0f / 32768.0f) : 0.0f;
+            float dry_l = pl ? pl[n] : 0.0f;
+            float dry_r = pr ? pr[n] : 0.0f;
 
             float wet_l = 0.0f;
             float wet_r = 0.0f;
@@ -439,12 +439,12 @@ public:
             if (is_mono) {
                 float mono_wet = 0.5f * (wet_l + wet_r);
                 float out_val = dry_l * dry_gain + mono_wet * wet_gain;
-                if (outL) outL->data[n] = (int16_t)__SSAT((int32_t)(out_val * 32768.0f), 16);
+                if (outL) outL->data[n] = out_val;
             } else {
                 float out_l_val = dry_l * dry_gain + wet_l * wet_gain;
                 float out_r_val = dry_r * dry_gain + wet_r * wet_gain;
-                if (outL) outL->data[n] = (int16_t)__SSAT((int32_t)(out_l_val * 32768.0f), 16);
-                if (outR) outR->data[n] = (int16_t)__SSAT((int32_t)(out_r_val * 32768.0f), 16);
+                if (outL) outL->data[n] = out_l_val;
+                if (outR) outR->data[n] = out_r_val;
             }
         }
 
@@ -452,19 +452,19 @@ public:
         lp_decay_2_ = lp_2;
 
         if (outL) {
-            transmit(outL, 0);
-            release(outL);
+          AudioStream_F32::transmit(outL, 0);
+          AudioStream_F32::release(outL);
         }
         if (outR) {
-            transmit(outR, 1);
-            release(outR);
+          AudioStream_F32::transmit(outR, 1);
+          AudioStream_F32::release(outR);
         }
-        if (inL) release(inL);
-        if (inR) release(inR);
+        if (inL) AudioStream_F32::release(inL);
+        if (inR) AudioStream_F32::release(inR);
     }
 
 private:
-    audio_block_t* input_queue_array[2];
+    audio_block_f32_t* input_queue_array[2];
     int16_t* buffer_;
     bool arena_in_psram_;
 

@@ -29,8 +29,7 @@
 
 #include "../Audio/AudioEffectCloudsReverb.h"
 
-template <AudioChannels Channels>
-class CloudverbApplet : public HemisphereAudioApplet {
+class CloudverbApplet : public HemisphereAudioAppletF32 {
 public:
     const char* applet_name() {
         return "Cloudverb";
@@ -38,15 +37,10 @@ public:
 
     void Start() override {
         alloc_ok = reverb.begin();
-        reverb.setMono(Channels == MONO);
-        if (Channels == MONO) {
-            PatchCable(input, 0, reverb, 0);
-            PatchCable(reverb, 0, output, 0);
-        } else {
-            PatchCable(input, 0, reverb, 0);
-            PatchCable(input, 1, reverb, 1);
-            PatchCable(reverb, 0, output, 0);
-            PatchCable(reverb, 1, output, 1);
+        reverb.setMono(Channels() == MONO);
+        for (int ch = 0; ch < Channels(); ch++) {
+            PatchCableF32(InputF32(), ch, reverb, ch);
+            PatchCableF32(reverb, ch, OutputF32(), ch);
         }
     }
 
@@ -94,8 +88,6 @@ public:
 
         if (frozen) {
             gfxHeader("*FREEZE*");
-        } else {
-            gfxHeader("Cloudverb");
         }
 
         // Row 1: Decay Time (0..100%, 100% = INF)
@@ -240,14 +232,6 @@ public:
         UnpackPackables(data[2], mix_cv);
     }
 
-    AudioStream* InputStream() override {
-        return &input;
-    }
-
-    AudioStream* OutputStream() override {
-        return &output;
-    }
-
 protected:
     void SetHelp() override {}
 
@@ -281,7 +265,5 @@ private:
     CVInputMap gain_cv;
     CVInputMap mix_cv;
 
-    AudioPassthrough<Channels> input;
     AudioEffectCloudsReverb reverb;
-    AudioPassthrough<Channels> output;
 };
