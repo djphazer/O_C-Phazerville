@@ -157,8 +157,6 @@ public:
       }
     };
 
-
-
     struct Channel {
       uint8_t type;
       uint8_t stage_value[NUM_STAGES];
@@ -175,7 +173,6 @@ public:
       bool eoc_enabled;
       bool eoc_trigger_pending;
       uint8_t length_index;
-      peaks::MultistageEnvelope peaks_envelope;
       bool peaks_trigger_pending;
       bool peaks_waiting_for_trigger;
       uint8_t peaks_configured_type;
@@ -212,7 +209,6 @@ public:
         eoc_enabled = false;
         eoc_trigger_pending = false;
         length_index = LENGTH_DEFAULT;
-        peaks_envelope.Init();
         peaks_trigger_pending = false;
         peaks_waiting_for_trigger = false;
         peaks_configured_type = 0xFF;
@@ -476,33 +472,29 @@ private:
     }
 
     int next_visible_cursor(int current, int direction, EnvType type) {
-      if (current == CURSOR_CHANNEL) {
-        parameter_navigation = false;
-        return direction > 0 ? CURSOR_TYPE : CURSOR_CHANNEL;
-      }
-      if (current == CURSOR_TYPE) {
-        parameter_navigation = false;
-        if (direction < 0) return CURSOR_CHANNEL;
-        if (type == ENV_LOOP_AD || type == ENV_LOOP_ADR)
-          return CURSOR_LOOP_MODE;
-        return CURSOR_LENGTH;
-      }
-      if (current == CURSOR_LENGTH) {
-        parameter_navigation = false;
-        if (direction < 0) {
-          if (type == ENV_LOOP_AD || type == ENV_LOOP_ADR)
-            return CURSOR_LOOP_MODE;
-          return CURSOR_TYPE;
-        }
-        return cursor_for_stage_index(0, type, false);
-      }
-      if (current == CURSOR_LOOP_MODE) {
-        parameter_navigation = false;
-        return direction < 0 ? CURSOR_TYPE : CURSOR_LENGTH;
-      }
-      if (current == CURSOR_ENVELOPE) {
-        parameter_navigation = false;
-        return direction < 0 ? CURSOR_CHANNEL : CURSOR_TYPE;
+      switch (current) {
+        case CURSOR_CHANNEL:
+          parameter_navigation = false;
+          return direction > 0 ? CURSOR_TYPE : CURSOR_CHANNEL;
+        case CURSOR_TYPE:
+          parameter_navigation = false;
+          if (direction < 0) return CURSOR_CHANNEL;
+          if (type == ENV_LOOP_AD || type == ENV_LOOP_ADR) return CURSOR_LOOP_MODE;
+          return CURSOR_LENGTH;
+        case CURSOR_LENGTH:
+          parameter_navigation = false;
+          if (direction < 0) {
+            if (type == ENV_LOOP_AD || type == ENV_LOOP_ADR) return CURSOR_LOOP_MODE;
+            return CURSOR_TYPE;
+          }
+          return cursor_for_stage_index(0, type, false);
+        case CURSOR_LOOP_MODE:
+          parameter_navigation = false;
+          return direction < 0 ? CURSOR_TYPE : CURSOR_LENGTH;
+        case CURSOR_ENVELOPE:
+          parameter_navigation = false;
+          return direction < 0 ? CURSOR_CHANNEL : CURSOR_TYPE;
+        default: break;
       }
 
       if (parameter_navigation) {
@@ -555,8 +547,7 @@ private:
         return CURSOR_LENGTH;
       }
 
-      const int previous_shape =
-          cursor_for_stage_index(stage - 1, type, true);
+      const int previous_shape = cursor_for_stage_index(stage - 1, type, true);
       if (previous_shape != cursor_for_stage_index(stage - 1, type, false) &&
           cursor_visible_for_type(previous_shape, type))
         return previous_shape;
@@ -608,7 +599,7 @@ private:
     }
 
     void process_envelope(Channel &c, bool gate, bool gate_fall, int ch) {
-      peaks::MultistageEnvelope &env = c.peaks_envelope;
+      auto &env = HS::GetEnvelope(ch);
 
       int attack = c.stage_value[STAGE_ATTACK];
       int decay = c.stage_value[STAGE_DECAY];
@@ -789,6 +780,7 @@ void FLASHMEM Piquet::Controller() {
 
       ForEachChannel(ch) {
         Channel &c = channels[ch];
+        auto &env = HS::GetEnvelope(ch);
 
         const uint8_t previous_type = c.peaks_configured_type;
         const bool type_changed = previous_type != c.type;
@@ -855,7 +847,7 @@ void FLASHMEM Piquet::Controller() {
         process_envelope(c, gate, gate_fall, ch);
         const bool eoc_event =
             !c.peaks_waiting_for_trigger &&
-            (c.peaks_envelope.get_state_mask() & peaks::ENV_EOC) != 0;
+            (env.get_state_mask() & peaks::ENV_EOC) != 0;
         if (eoc_event && c.eoc_enabled)
           channels[1 - ch].eoc_trigger_pending = true;
 
@@ -931,8 +923,6 @@ void FLASHMEM Piquet::DrawFullScreen() {
 void FLASHMEM Piquet::OnEncoderMove(int direction) {
       if (!EditMode()) {
         cursor = next_visible_cursor(cursor, direction, static_cast<EnvType>(channels[selected_channel].type));
-
-        SetLabel(cursor_label());
         return;
       }
 
@@ -1042,7 +1032,7 @@ void FLASHMEM Piquet::DrawParamRow(int x_offset) {
         static const char* length_names[] = {"/8", "/4", "/2", "x1", "x2", "x4", "x8"};
         gfxIcon(param_x + 32, PARAM_Y, ENV_ICON);
         gfxPrint(param_x + 41, PARAM_Y, length_names[constrain(c.length_index, 0, LENGTH_MAX)]);
-        if (cursor == CURSOR_LENGTH && EditMode())
+        if (cursor == CURSOR_LENGTH)
           gfxCursor(param_x + 41, PARAM_Y + 9, 12, 9, cursor_label());
         return;
       }
@@ -1141,9 +1131,7 @@ void FLASHMEM Piquet::DrawParamRow(int x_offset) {
           value_width = min(cursor_value_width(c), 64 - (value_x - x_offset));
         }
 
-        if (EditMode()) {
-          gfxCursor(value_x, PARAM_Y + 9, value_width, 9, cursor_display_label());
-        }
+        gfxCursor(value_x, PARAM_Y + 9, value_width, 9, cursor_display_label());
         return;
       }
 
@@ -1166,20 +1154,21 @@ void FLASHMEM Piquet::DrawParamRow(int x_offset) {
         }
       }
 
-      if (cursor >= CURSOR_ATTACK && cursor != CURSOR_LOOP_MODE && EditMode()) {
+      if (cursor >= CURSOR_ATTACK && cursor != CURSOR_LOOP_MODE) {
         gfxCursor(param_x + 12, PARAM_Y + 9, cursor_value_width(c), 9, cursor_label());
       }
 }
 
 void FLASHMEM Piquet::DrawEnvelope(int channel, int x_offset, bool absolute_coordinates) {
       Channel &c = channels[channel];
+      auto &env = HS::GetEnvelope(channel);
 
       int16_t values[peaks::kPreviewWidth];
       uint16_t segment_starts[16];
       uint16_t loop_points[8];
       uint16_t current_phase = 0;
 
-      uint16_t width = c.peaks_envelope.RenderPreview(
+      uint16_t width = env.RenderPreview(
           values, segment_starts, loop_points, current_phase);
 
       if (width == 0) return;
