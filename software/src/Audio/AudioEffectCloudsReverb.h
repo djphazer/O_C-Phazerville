@@ -269,6 +269,7 @@ private:
 
 } // namespace clouds_reverb
 
+// TODO: convert to F32
 class AudioEffectCloudsReverb : public AudioStream {
 public:
     static const size_t BUFFER_SIZE = 32768; // 64 KB int16 buffer
