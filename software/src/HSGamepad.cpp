@@ -35,7 +35,8 @@
 
 extern USBHost thisUSB;
 
-void printBits(uint32_t value) {
+void printBits(uint32_t value, const char* prefix = "") {
+    Serial.print(prefix);
     for (int i = 31; i >= 0; i--) {
         // Shift right by i and mask out the lowest bit
         uint8_t bit = (value >> i) & 1;
@@ -129,35 +130,43 @@ GamePad PS4 {
         "PS",  "TPAD", "D_U", "D_R",
         "D_D", "D_L"
     },
-    .button_count = 18,  // dpad buttons
+    .button_count = 18,  // 14 + dpad hatswitch mapped to buttons
     .axis_name = (const char*[]){
         "LT", "RT",
         "LX", "LY",
         "RX", "RY",
-        // "AcclX", "AcclY", "AcclZ",
-        // "GyroX", "GyroY", "GyroZ",
+        "AcclX", "AcclY", "AcclZ",
+        "GyroX", "GyroY", "GyroZ",
         // // "T1_X", "T1_Y", "T2_X", "T2_Y"
     },
-    .axis_count = 6,
+    .axis_count = 12,
     .axis_byte_map = (const int[]){  // 2 triggers, 4 joystick axes
         3,4,
         0,1,
-        2,5
+        2,5,
+        13,15,17,
+        19,21,23
     },
     .axis_scaling = (const int[]){  // 8-bit unsigned triggers, 8-bit "signed" joysticks
         8,8,
         7,7,
-        7,7
+        7,7,
+        15,15,15,
+        14,14,14
     },
     .axis_symmetry = (const int[]){
         0,0,
         1,1,
-        1,1
+        1,1,
+        1,1,1,
+        0,0,0
     },
     .axis_inversion = (const int[]){
         0,0,
         0,1,
-        0,1
+        0,1,
+        0,0,0,
+        0,0,0
     },
     .axis_center = 128,
     .dpad_byte = 9,
@@ -304,7 +313,7 @@ GamePad N64 {
         "STRT", "D_U", "D_R", "D_D",
         "D_L"
     },
-    .button_count = 17,
+    .button_count = 17,  // 13 + dpad hatswitch mapped to buttons
     .axis_name = (const char*[]){
         "J_X", "J_Y"
     },
@@ -561,7 +570,7 @@ void ProcessGamepad(JoystickController &device) {
 
         if (axis_changed_mask) {
 #ifdef GAMEPAD_DEBUG
-            // Serial.printf("axis mask: %x\n", axis_changed_mask);
+            // printBits(axis_changed_mask, "axis mask: ");
 #endif
             switch (f.GamepadState.gamepad_type) {
 #ifdef ENABLE_PS3
@@ -744,6 +753,10 @@ void ProcessGamepad(JoystickController &device) {
                 /* d-pad */
                     if (axis_changed_mask & (1 << PS4.dpad_byte)) {
                         UpdateDpad(device, PS4, buttons);
+                    } else {
+                        for (int d = 0; d < 4; ++d) {  // hack to make sure dpad state is preserved because they arent normal "buttons"
+                            buttons |= (f.GamepadState.button_mask >> PS4.dpad_shift_map[d]) << PS4.dpad_shift_map[d];
+                        }
                     }
                 /* motion */  // still experimental
                     for (int i = 6, j = 0; j < 12; ++i, j+=2) {
@@ -756,6 +769,7 @@ void ProcessGamepad(JoystickController &device) {
                             if (f.GamepadState.axis[i] != scaled_axis[i]) {
                                 if (abs(f.GamepadState.axis[i] - scaled_axis[i]) > axis_change_threshold)
                                     f.GamepadState.last_changed = PS4.button_count + i;
+                                ConvertAxisData(i, scaled_axis[i]);
                                 f.GamepadState.axis[i] = scaled_axis[i];
                             }
                         }
@@ -852,6 +866,10 @@ void ProcessGamepad(JoystickController &device) {
                 /* d-pad */
                     if (axis_changed_mask & (1 << N64.dpad_byte)) {
                         UpdateDpad(device, N64, buttons);
+                    } else {
+                        for (int d = 0; d < 4; ++d) {  // hack to make sure dpad state is preserved because they arent normal "buttons"
+                            buttons |= (f.GamepadState.button_mask >> N64.dpad_shift_map[d]) << N64.dpad_shift_map[d];
+                        }
                     }
                     break;
                 }
@@ -887,7 +905,7 @@ void ProcessGamepad(JoystickController &device) {
 
         if (f.GamepadState.button_mask != buttons) {
 #ifdef GAMEPAD_DEBUG
-            // Serial.printf("buttons: %x\n", buttons);
+            printBits(buttons, "buttons: ");
 #endif
             UpdateButtons(device, buttons);
         }
