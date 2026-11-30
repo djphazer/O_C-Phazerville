@@ -37,7 +37,7 @@
 */
 // #define ENABLE_PS3
 // #define ENABLE_PS3_MOTION
-// #define ENABLE_PS4
+#define ENABLE_PS4
 // #define ENABLE_XBOX
 #define ENABLE_XBOX360
 #define ENABLE_XBOXONE
