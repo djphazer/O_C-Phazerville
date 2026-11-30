@@ -28,27 +28,27 @@
 #include "LooperApplet.h"
 #include "LadderApplet.h"
 #include "MidSideApplet.h"
-#include "OscApplet.h"
+// #include "OscApplet.h"
 #include "PassthruApplet.h"
 #include "UpsampledApplet.h"
 #include "VCAApplet.h"
 #include "WAVPlayerApplet.h"
-#include "OneShotPlayerApplet.h"
-#include "HandSawApplet.h"
+//#include "OneShotPlayerApplet.h"
+// #include "HandSawApplet.h"
 // #include "FreeverbApplet.h"
-#include "SamverbApplet.h"
+// #include "SamverbApplet.h"
 #include "PhaserApplet.h"
 #include "ThreeBandz.h"
 #include "TuneTrackerApplet.h"
 #include "FMDrumApplet.h"
 #include "GlitchApplet.h"
 #include "GritApplet.h"
-#include "Misty.h"
-#include "AdvKrpsStrngApplet.h"
-#include "ModalResonatorApplet.h"
+// #include "Misty.h"
+// #include "AdvKrpsStrngApplet.h"
+// #include "ModalResonatorApplet.h"
 #include "WAVRecorderApplet.h"
 #include "WTVCOApplet.h"
-#include "HarmOscApplet.h"
+// #include "HarmOscApplet.h"
 //#include "AbyssApplet.h"
 //#include "AnimorfApplet.h"
 #include "CloudverbApplet.h"
@@ -63,8 +63,8 @@
 
 const size_t NUM_SLOTS = 5;
 
-Factory<AudioEffectReverbSchroederF32, 8> HemisphereAudioApplet::bung_factory;
-Factory<AudioEffectFreeverbF32, 8> HemisphereAudioApplet::verb_factory;
+// Factory<AudioEffectReverbSchroederF32, 8> HemisphereAudioApplet::bung_factory;
+// Factory<AudioEffectFreeverbF32, 8> HemisphereAudioApplet::verb_factory;
 Factory<AudioEffectDynamicsF32, 20> HemisphereAudioApplet::compressor_f32_factory;
 
 // TODO: categories
@@ -76,12 +76,12 @@ constexpr Registry mono_applets = Registry<HemisphereAudioApplet, NUM_SLOTS * 2
     , DeclareFancyApplet<BraidsVoiceApplet>
     , DeclareFancyApplet<CloudverbApplet>
     , DeclareFancyApplet<LooperApplet>
-    , DeclareFancyApplet<OscApplet>
-    , DeclareFancyApplet<HandSawApplet>
-    , DeclareFancyApplet<HarmOscApplet>
+    // , DeclareFancyApplet<OscApplet>
+    // , DeclareFancyApplet<HandSawApplet>
+    // , DeclareFancyApplet<HarmOscApplet>
     , DeclareFancyApplet<FMDrumApplet>
     , DeclareFancyApplet<WavPlayerApplet>
-    , DeclareFancyApplet<OneShotPlayerApplet>
+    // , DeclareFancyApplet<OneShotPlayerApplet>
     , DeclareFancyApplet<VcaApplet>
     , DeclareFancyApplet<LadderApplet>
     , DeclareFancyApplet<FilterFolderApplet>
@@ -90,17 +90,17 @@ constexpr Registry mono_applets = Registry<HemisphereAudioApplet, NUM_SLOTS * 2
     // , DeclareFancyApplet<AnimorfApplet>
     , DeclareFancyApplet<PhazerApplet>
     // , DeclareFancyApplet<ReverbApplet>
-    , DeclareFancyApplet<BungverbApplet>
+    // , DeclareFancyApplet<BungverbApplet>
     , DeclareFancyApplet<DynamicsApplet>
     , DeclareFancyApplet<ThreeBandzApplet>
     , DeclareFancyApplet<LimiterApplet>
     , DeclareFancyApplet<TuneTrackerApplet>
     , DeclareFancyApplet<GlitchApplet>
     , DeclareFancyApplet<GritApplet>
-    , DeclareFancyApplet<MistyApplet>
-    , DeclareFancyApplet<AdvKrpsStrngApplet>
+    // , DeclareFancyApplet<MistyApplet>
+    // , DeclareFancyApplet<AdvKrpsStrngApplet>
     , DeclareFancyApplet<WTVCOApplet>
-    , DeclareFancyApplet<ModalResonatorApplet>
+    // , DeclareFancyApplet<ModalResonatorApplet>
 #ifndef AUDIO_INTERFACE
     , DeclareFancyApplet<WavRecorderApplet>
 #endif
@@ -123,8 +123,8 @@ constexpr Registry stereo_applets = Registry<HemisphereAudioApplet, NUM_SLOTS
   , DeclareFancyApplet<LadderApplet>
   , DeclareFancyApplet<FilterFolderApplet>
   , DeclareFancyApplet<WavPlayerApplet>
-  , DeclareFancyApplet<OneShotPlayerApplet>
-  , DeclareFancyApplet<ModalResonatorApplet>
+  // , DeclareFancyApplet<OneShotPlayerApplet>
+  // , DeclareFancyApplet<ModalResonatorApplet>
 #ifndef AUDIO_INTERFACE
   , DeclareFancyApplet<WavRecorderApplet>
 #endif

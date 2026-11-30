@@ -18,8 +18,8 @@ enum AudioChannels : uint8_t {
 
 class HemisphereAudioApplet : public HemisphereApplet {
 public:
-  static Factory<AudioEffectReverbSchroederF32, 8> bung_factory;
-  static Factory<AudioEffectFreeverbF32, 8> verb_factory;
+  // static Factory<AudioEffectReverbSchroederF32, 8> bung_factory;
+  // static Factory<AudioEffectFreeverbF32, 8> verb_factory;
   static Factory<AudioEffectDynamicsF32, 20> compressor_f32_factory;
 
   static const uint_fast8_t CONFIG_SIZE = 6;
@@ -101,6 +101,7 @@ public:
     cables_f32[cable_f32_count++].connect(source, s_ch, dest, d_ch);
   }
 
+  /*
   AudioEffectReverbSchroederF32 *GetBungverb() {
     return bung_factory.get();
   }
@@ -114,6 +115,7 @@ public:
   void ReleaseFreeverb(AudioEffectFreeverbF32* verb) {
     verb_factory.release(verb);
   }
+  */
 
   AudioEffectDynamicsF32 *GetCompF32() {
     return compressor_f32_factory.get();
