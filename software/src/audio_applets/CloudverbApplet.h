@@ -35,16 +35,7 @@ public:
         return "Cloudverb";
     }
 
-    void Start() override {
-        alloc_ok = reverb.begin();
-        reverb.setMono(Channels() == MONO);
-        for (int ch = 0; ch < Channels(); ch++) {
-            PatchCableF32(InputF32(), ch, InputStream(), ch); // converter
-            PatchCable(InputStream(), ch, reverb, ch);
-            PatchCable(reverb, ch, OutputStream(), ch);
-            PatchCableF32(OutputStream(), ch, OutputF32(), ch); // converter
-        }
-    }
+    void Start() final;
 
     void Unload() override {
         reverb.end();
@@ -82,85 +73,7 @@ public:
         reverb.setGains(dry_gain, wet_gain);
     }
 
-    void View() override {
-        if (!alloc_ok) {
-            gfxPrint(1, 15, "Out of RAM!");
-            return;
-        }
-
-        if (frozen) {
-            gfxHeader("*FREEZE*");
-        }
-
-        // Row 1: Decay Time (0..100%, 100% = INF)
-        gfxPrint(1, 15, "Dec");
-        gfxStartCursor(21, 15);
-        if (time >= 100) graphics.print("INF");
-        else graphics.printf("%3d%%", time);
-        gfxEndCursor(cursor == CURSOR_TIME);
-
-        gfxStartCursor(46, 15);
-        gfxPrint(time_cv);
-        gfxEndCursor(cursor == CURSOR_TIME_CV, false, time_cv.InputName());
-        gfxStartCursor(54, 15);
-        gfxPrint(time_cv2);
-        gfxEndCursor(cursor == CURSOR_TIME_CV2, false, time_cv2.InputName());
-
-        // Row 2: Damping (0..100%)
-        gfxPrint(1, 25, "Dmp");
-        gfxStartCursor(21, 25);
-        graphics.printf("%3d%%", damp);
-        gfxEndCursor(cursor == CURSOR_DAMP);
-
-        gfxStartCursor(46, 25);
-        gfxPrint(damp_cv);
-        gfxEndCursor(cursor == CURSOR_DAMP_CV, false, damp_cv.InputName());
-        gfxStartCursor(54, 25);
-        gfxPrint(damp_cv2);
-        gfxEndCursor(cursor == CURSOR_DAMP_CV2, false, damp_cv2.InputName());
-
-        // Row 3: Diffusion (0..100%)
-        gfxPrint(1, 35, "Dif");
-        gfxStartCursor(21, 35);
-        graphics.printf("%3d%%", diff);
-        gfxEndCursor(cursor == CURSOR_DIFF);
-
-        gfxStartCursor(46, 35);
-        gfxPrint(diff_cv);
-        gfxEndCursor(cursor == CURSOR_DIFF_CV, false, diff_cv.InputName());
-        gfxStartCursor(54, 35);
-        gfxPrint(diff_cv2);
-        gfxEndCursor(cursor == CURSOR_DIFF_CV2, false, diff_cv2.InputName());
-
-        // Row 4: Gain / Drive (0..100%)
-        gfxPrint(1, 45, "Gan");
-        gfxStartCursor(21, 45);
-        graphics.printf("%3d%%", gain);
-        gfxEndCursor(cursor == CURSOR_GAIN);
-
-        gfxStartCursor(46, 45);
-        gfxPrint(gain_cv);
-        gfxEndCursor(cursor == CURSOR_GAIN_CV, false, gain_cv.InputName());
-        gfxStartCursor(54, 45);
-        gfxPrint(gain_cv2);
-        gfxEndCursor(cursor == CURSOR_GAIN_CV2, false, gain_cv2.InputName());
-
-        // Row 5: Mix (0..100%)
-        gfxPrint(1, 55, "Mix");
-        gfxStartCursor(21, 55);
-        graphics.printf("%3d%%", mix);
-        gfxEndCursor(cursor == CURSOR_MIX);
-
-        gfxStartCursor(46, 55);
-        gfxPrint(mix_cv);
-        gfxEndCursor(cursor == CURSOR_MIX_CV, false, mix_cv.InputName());
-        gfxStartCursor(54, 55);
-        gfxPrint(mix_cv2);
-        gfxEndCursor(cursor == CURSOR_MIX_CV2, false, mix_cv2.InputName());
-
-        gfxDisplayInputMapEditor();
-    }
-
+    void View() final;
     void AuxButton() override {
         frozen = !frozen;
     }
@@ -183,64 +96,8 @@ public:
         CursorToggle();
     }
 
-    void OnEncoderMove(int direction) override {
-        if (!EditMode()) {
-            MoveCursor(cursor, direction, CURSOR_COUNT - 1);
-            return;
-        }
+    void OnEncoderMove(int direction) final;
 
-        if (EditSelectedInputMap(direction)) return;
-
-        switch (cursor) {
-            case CURSOR_TIME:
-                time = constrain(time + direction, 0, 100);
-                break;
-            case CURSOR_TIME_CV:
-                time_cv.ChangeSource(direction);
-                break;
-            case CURSOR_TIME_CV2:
-                time_cv2.ChangeSource(direction);
-                break;
-            case CURSOR_DAMP:
-                damp = constrain(damp + direction, 0, 100);
-                break;
-            case CURSOR_DAMP_CV:
-                damp_cv.ChangeSource(direction);
-                break;
-            case CURSOR_DAMP_CV2:
-                damp_cv2.ChangeSource(direction);
-                break;
-            case CURSOR_DIFF:
-                diff = constrain(diff + direction, 0, 100);
-                break;
-            case CURSOR_DIFF_CV:
-                diff_cv.ChangeSource(direction);
-                break;
-            case CURSOR_DIFF_CV2:
-                diff_cv2.ChangeSource(direction);
-                break;
-            case CURSOR_GAIN:
-                gain = constrain(gain + direction, 0, 100);
-                break;
-            case CURSOR_GAIN_CV:
-                gain_cv.ChangeSource(direction);
-                break;
-            case CURSOR_GAIN_CV2:
-                gain_cv2.ChangeSource(direction);
-                break;
-            case CURSOR_MIX:
-                mix = constrain(mix + direction, 0, 100);
-                break;
-            case CURSOR_MIX_CV:
-                mix_cv.ChangeSource(direction);
-                break;
-            case CURSOR_MIX_CV2:
-                mix_cv2.ChangeSource(direction);
-                break;
-            default:
-                break;
-        }
-    }
 
     void OnDataRequest(std::array<uint64_t, CONFIG_SIZE>& data) override {
         data[0] = PackPackables(
@@ -317,3 +174,151 @@ private:
     // TODO: convert to F32
     AudioEffectCloudsReverb reverb;
 };
+
+FLASHMEM void CloudverbApplet::Start() {
+  alloc_ok = reverb.begin();
+  reverb.setMono(Channels() == MONO);
+  for (int ch = 0; ch < Channels(); ch++) {
+    PatchCableF32(InputF32(), ch, InputStream(), ch); // converter
+    PatchCable(InputStream(), ch, reverb, ch);
+    PatchCable(reverb, ch, OutputStream(), ch);
+    PatchCableF32(OutputStream(), ch, OutputF32(), ch); // converter
+  }
+}
+FLASHMEM void CloudverbApplet::View() {
+  if (!alloc_ok) {
+    gfxPrint(1, 15, "Out of RAM!");
+    return;
+  }
+
+  if (frozen) {
+    gfxHeader("*FREEZE*");
+  }
+
+  // Row 1: Decay Time (0..100%, 100% = INF)
+  gfxPrint(1, 15, "Dec");
+  gfxStartCursor(21, 15);
+  if (time >= 100) graphics.print("INF");
+  else graphics.printf("%3d%%", time);
+  gfxEndCursor(cursor == CURSOR_TIME);
+
+  gfxStartCursor(46, 15);
+  gfxPrint(time_cv);
+  gfxEndCursor(cursor == CURSOR_TIME_CV, false, time_cv.InputName());
+  gfxStartCursor(54, 15);
+  gfxPrint(time_cv2);
+  gfxEndCursor(cursor == CURSOR_TIME_CV2, false, time_cv2.InputName());
+
+  // Row 2: Damping (0..100%)
+  gfxPrint(1, 25, "Dmp");
+  gfxStartCursor(21, 25);
+  graphics.printf("%3d%%", damp);
+  gfxEndCursor(cursor == CURSOR_DAMP);
+
+  gfxStartCursor(46, 25);
+  gfxPrint(damp_cv);
+  gfxEndCursor(cursor == CURSOR_DAMP_CV, false, damp_cv.InputName());
+  gfxStartCursor(54, 25);
+  gfxPrint(damp_cv2);
+  gfxEndCursor(cursor == CURSOR_DAMP_CV2, false, damp_cv2.InputName());
+
+  // Row 3: Diffusion (0..100%)
+  gfxPrint(1, 35, "Dif");
+  gfxStartCursor(21, 35);
+  graphics.printf("%3d%%", diff);
+  gfxEndCursor(cursor == CURSOR_DIFF);
+
+  gfxStartCursor(46, 35);
+  gfxPrint(diff_cv);
+  gfxEndCursor(cursor == CURSOR_DIFF_CV, false, diff_cv.InputName());
+  gfxStartCursor(54, 35);
+  gfxPrint(diff_cv2);
+  gfxEndCursor(cursor == CURSOR_DIFF_CV2, false, diff_cv2.InputName());
+
+  // Row 4: Gain / Drive (0..100%)
+  gfxPrint(1, 45, "Gan");
+  gfxStartCursor(21, 45);
+  graphics.printf("%3d%%", gain);
+  gfxEndCursor(cursor == CURSOR_GAIN);
+
+  gfxStartCursor(46, 45);
+  gfxPrint(gain_cv);
+  gfxEndCursor(cursor == CURSOR_GAIN_CV, false, gain_cv.InputName());
+  gfxStartCursor(54, 45);
+  gfxPrint(gain_cv2);
+  gfxEndCursor(cursor == CURSOR_GAIN_CV2, false, gain_cv2.InputName());
+
+  // Row 5: Mix (0..100%)
+  gfxPrint(1, 55, "Mix");
+  gfxStartCursor(21, 55);
+  graphics.printf("%3d%%", mix);
+  gfxEndCursor(cursor == CURSOR_MIX);
+
+  gfxStartCursor(46, 55);
+  gfxPrint(mix_cv);
+  gfxEndCursor(cursor == CURSOR_MIX_CV, false, mix_cv.InputName());
+  gfxStartCursor(54, 55);
+  gfxPrint(mix_cv2);
+  gfxEndCursor(cursor == CURSOR_MIX_CV2, false, mix_cv2.InputName());
+
+  gfxDisplayInputMapEditor();
+}
+
+FLASHMEM void CloudverbApplet::OnEncoderMove(int direction) {
+  if (!EditMode()) {
+    MoveCursor(cursor, direction, CURSOR_COUNT - 1);
+    return;
+  }
+
+  if (EditSelectedInputMap(direction)) return;
+
+  switch (cursor) {
+    case CURSOR_TIME:
+      time = constrain(time + direction, 0, 100);
+      break;
+    case CURSOR_TIME_CV:
+      time_cv.ChangeSource(direction);
+      break;
+    case CURSOR_TIME_CV2:
+      time_cv2.ChangeSource(direction);
+      break;
+    case CURSOR_DAMP:
+      damp = constrain(damp + direction, 0, 100);
+      break;
+    case CURSOR_DAMP_CV:
+      damp_cv.ChangeSource(direction);
+      break;
+    case CURSOR_DAMP_CV2:
+      damp_cv2.ChangeSource(direction);
+      break;
+    case CURSOR_DIFF:
+      diff = constrain(diff + direction, 0, 100);
+      break;
+    case CURSOR_DIFF_CV:
+      diff_cv.ChangeSource(direction);
+      break;
+    case CURSOR_DIFF_CV2:
+      diff_cv2.ChangeSource(direction);
+      break;
+    case CURSOR_GAIN:
+      gain = constrain(gain + direction, 0, 100);
+      break;
+    case CURSOR_GAIN_CV:
+      gain_cv.ChangeSource(direction);
+      break;
+    case CURSOR_GAIN_CV2:
+      gain_cv2.ChangeSource(direction);
+      break;
+    case CURSOR_MIX:
+      mix = constrain(mix + direction, 0, 100);
+      break;
+    case CURSOR_MIX_CV:
+      mix_cv.ChangeSource(direction);
+      break;
+    case CURSOR_MIX_CV2:
+      mix_cv2.ChangeSource(direction);
+      break;
+    default:
+      break;
+  }
+}

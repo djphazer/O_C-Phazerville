@@ -45,19 +45,7 @@ public:
         return "Limiter";
     }
 
-    void Start() override {
-        limiter.reset();
-        UpdateLimiterParams();
-
-        for (int ch = 0; ch < Channels(); ch++) {
-            PatchCableF32(InputF32(), ch, InputStream(), ch); // converter
-            PatchCable(InputStream(), ch, limiter, ch);
-            PatchCable(limiter, ch, OutputStream(), ch);
-            PatchCableF32(OutputStream(), ch, OutputF32(), ch); // converter
-        }
-        alloc_ok = true;
-    }
-
+    void Start() final;
     void Unload() override {
         alloc_ok = false;
         AllowRestart();
@@ -98,7 +86,7 @@ public:
     }
 
     void View() final;
-    void mainview() {
+    inline void mainview() {
         if (!alloc_ok) {
             gfxPrint(1, 15, "Out of RAM!");
             return;
@@ -228,107 +216,13 @@ public:
         }
     }
 
-    void OnEncoderMove(int direction) override {
-        if (!EditMode()) {
-            MoveCursor(cursor, direction, CURSOR_COUNT - 1);
-            return;
-        }
+    void OnEncoderMove(int direction) final;
 
-        if (EditSelectedInputMap(direction)) return;
-
-        switch (cursor) {
-            case CURSOR_CEILING:
-                // Clockwise decreases ceiling / increases limiting threshold
-                ceiling_idx = constrain(ceiling_idx + direction, 0, NUM_LIMITER_CEILINGS - 1);
-                break;
-            case CURSOR_CEIL_CV:
-                ceil_cv.ChangeSource(direction);
-                break;
-            case CURSOR_CEIL_CV2:
-                ceil_cv2.ChangeSource(direction);
-                break;
-            case CURSOR_DRIVE:
-                drive_db = constrain(drive_db + direction, -18, 24);
-                break;
-            case CURSOR_DRIVE_CV:
-                drive_cv.ChangeSource(direction);
-                break;
-            case CURSOR_DRIVE_CV2:
-                drive_cv2.ChangeSource(direction);
-                break;
-            case CURSOR_RELEASE:
-                release_idx = constrain(release_idx + direction, 0, NUM_LIMITER_RELEASES - 1);
-                break;
-            case CURSOR_REL_CV:
-                rel_cv.ChangeSource(direction);
-                break;
-            case CURSOR_REL_CV2:
-                rel_cv2.ChangeSource(direction);
-                break;
-            case CURSOR_KNEE:
-                knee_idx = constrain(knee_idx + direction, 0, 2);
-                break;
-            case CURSOR_BYPASS:
-                bypassed = !bypassed;
-                limiter.setBypass(bypassed);
-                CancelEdit();
-                break;
-            default:
-                break;
-        }
-
-        UpdateLimiterParams();
-        ResetCursor();
-    }
-
-    void OnDataRequest(std::array<uint64_t, CONFIG_SIZE>& data) override {
-        uint8_t raw_drv = (uint8_t)(drive_db + 24);
-        uint8_t raw_byp = bypassed ? 1 : 0;
-        data[0] = PackPackables(
-            pack<4>(ceiling_idx),
-            pack<6>(raw_drv),
-            pack<4>(release_idx),
-            pack<2>(knee_idx),
-            pack<1>(raw_byp)
-        );
-        data[1] = PackPackables(ceil_cv, drive_cv, ceil_cv2, drive_cv2);
-        data[2] = PackPackables(rel_cv, rel_cv2);
-        data[3] = 0;
-    }
-
-    void OnDataReceive(const std::array<uint64_t, CONFIG_SIZE>& data) override {
-        uint8_t raw_drv = 24;
-        uint8_t raw_byp = 0;
-        UnpackPackables(
-            data[0],
-            pack<4>(ceiling_idx),
-            pack<6>(raw_drv),
-            pack<4>(release_idx),
-            pack<2>(knee_idx),
-            pack<1>(raw_byp)
-        );
-        UnpackPackables(data[1], ceil_cv, drive_cv, ceil_cv2, drive_cv2);
-        UnpackPackables(data[2], rel_cv, rel_cv2);
-
-        ceiling_idx = constrain(ceiling_idx, 0, NUM_LIMITER_CEILINGS - 1);
-        drive_db = (int8_t)raw_drv - 24;
-        drive_db = constrain((int)drive_db, -18, 24);
-        release_idx = constrain(release_idx, 0, NUM_LIMITER_RELEASES - 1);
-        knee_idx = constrain(knee_idx, 0, 2);
-        bypassed = (raw_byp != 0);
-
-        UpdateLimiterParams();
-    }
+    void OnDataRequest(std::array<uint64_t, CONFIG_SIZE>& data) final;
+    void OnDataReceive(const std::array<uint64_t, CONFIG_SIZE>& data) final;
 
 protected:
-    void SetHelp() override {
-        help[HELP_DIGITAL1] = (Channels() == STEREO) ? "Audio L" : "Audio In";
-        help[HELP_DIGITAL2] = (Channels() == STEREO) ? "Audio R" : "Aux / CV";
-        help[HELP_OUT1]     = (Channels() == STEREO) ? "Lim L"   : "Lim Out";
-        help[HELP_OUT2]     = (Channels() == STEREO) ? "Lim R"   : "GR CV";
-        help[HELP_EXTRA1]   = "Brickwall Limiter";
-        help[HELP_EXTRA2]   = "Aux: Bypass";
-    }
+    void SetHelp() override {}
 
 private:
     enum Cursor {
@@ -364,15 +258,119 @@ private:
     // TODO: convert to F32
     AudioEffectBrickwallLimiter limiter;
 
-    void UpdateLimiterParams() {
-        limiter.setCeiling(limiter_ceiling_values[ceiling_idx]);
-        limiter.setDrive((float)drive_db);
-        limiter.setRelease(limiter_release_values[release_idx]);
-        limiter.setKnee(knee_idx == 1 ? 0.5f : (knee_idx == 2 ? 1.0f : 0.0f));
-        limiter.setBypass(bypassed);
-    }
+    void UpdateLimiterParams();
 };
 
+FLASHMEM void LimiterApplet::OnDataRequest(std::array<uint64_t, CONFIG_SIZE>& data) {
+  uint8_t raw_drv = (uint8_t)(drive_db + 24);
+  uint8_t raw_byp = bypassed ? 1 : 0;
+  data[0] = PackPackables(
+    pack<4>(ceiling_idx),
+    pack<6>(raw_drv),
+    pack<4>(release_idx),
+    pack<2>(knee_idx),
+    pack<1>(raw_byp)
+  );
+  data[1] = PackPackables(ceil_cv, drive_cv, ceil_cv2, drive_cv2);
+  data[2] = PackPackables(rel_cv, rel_cv2);
+  data[3] = 0;
+}
+
+FLASHMEM void LimiterApplet::OnDataReceive(const std::array<uint64_t, CONFIG_SIZE>& data) {
+  uint8_t raw_drv = 24;
+  uint8_t raw_byp = 0;
+  UnpackPackables(
+    data[0],
+    pack<4>(ceiling_idx),
+    pack<6>(raw_drv),
+    pack<4>(release_idx),
+    pack<2>(knee_idx),
+    pack<1>(raw_byp)
+  );
+  UnpackPackables(data[1], ceil_cv, drive_cv, ceil_cv2, drive_cv2);
+  UnpackPackables(data[2], rel_cv, rel_cv2);
+
+  ceiling_idx = constrain(ceiling_idx, 0, NUM_LIMITER_CEILINGS - 1);
+  drive_db = (int8_t)raw_drv - 24;
+  drive_db = constrain((int)drive_db, -18, 24);
+  release_idx = constrain(release_idx, 0, NUM_LIMITER_RELEASES - 1);
+  knee_idx = constrain(knee_idx, 0, 2);
+  bypassed = (raw_byp != 0);
+
+  UpdateLimiterParams();
+}
+
+FLASHMEM void LimiterApplet::OnEncoderMove(int direction) {
+  if (!EditMode()) {
+    MoveCursor(cursor, direction, CURSOR_COUNT - 1);
+    return;
+  }
+
+  if (EditSelectedInputMap(direction)) return;
+
+  switch (cursor) {
+    case CURSOR_CEILING:
+      // Clockwise decreases ceiling / increases limiting threshold
+      ceiling_idx = constrain(ceiling_idx + direction, 0, NUM_LIMITER_CEILINGS - 1);
+      break;
+    case CURSOR_CEIL_CV:
+      ceil_cv.ChangeSource(direction);
+      break;
+    case CURSOR_CEIL_CV2:
+      ceil_cv2.ChangeSource(direction);
+      break;
+    case CURSOR_DRIVE:
+      drive_db = constrain(drive_db + direction, -18, 24);
+      break;
+    case CURSOR_DRIVE_CV:
+      drive_cv.ChangeSource(direction);
+      break;
+    case CURSOR_DRIVE_CV2:
+      drive_cv2.ChangeSource(direction);
+      break;
+    case CURSOR_RELEASE:
+      release_idx = constrain(release_idx + direction, 0, NUM_LIMITER_RELEASES - 1);
+      break;
+    case CURSOR_REL_CV:
+      rel_cv.ChangeSource(direction);
+      break;
+    case CURSOR_REL_CV2:
+      rel_cv2.ChangeSource(direction);
+      break;
+    case CURSOR_KNEE:
+      knee_idx = constrain(knee_idx + direction, 0, 2);
+      break;
+    case CURSOR_BYPASS:
+      bypassed = !bypassed;
+      limiter.setBypass(bypassed);
+      CancelEdit();
+      break;
+    default:
+      break;
+  }
+
+  UpdateLimiterParams();
+  ResetCursor();
+}
+FLASHMEM void LimiterApplet::UpdateLimiterParams() {
+  limiter.setCeiling(limiter_ceiling_values[ceiling_idx]);
+  limiter.setDrive((float)drive_db);
+  limiter.setRelease(limiter_release_values[release_idx]);
+  limiter.setKnee(knee_idx == 1 ? 0.5f : (knee_idx == 2 ? 1.0f : 0.0f));
+  limiter.setBypass(bypassed);
+}
 FLASHMEM void LimiterApplet::View() {
   mainview();
+}
+FLASHMEM void LimiterApplet::Start() {
+  limiter.reset();
+  UpdateLimiterParams();
+
+  for (int ch = 0; ch < Channels(); ch++) {
+    PatchCableF32(InputF32(), ch, InputStream(), ch); // converter
+    PatchCable(InputStream(), ch, limiter, ch);
+    PatchCable(limiter, ch, OutputStream(), ch);
+    PatchCableF32(OutputStream(), ch, OutputF32(), ch); // converter
+  }
+  alloc_ok = true;
 }

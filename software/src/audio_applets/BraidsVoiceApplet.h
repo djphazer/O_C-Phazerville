@@ -17,7 +17,6 @@
 //  - Live OLED Visuals: voice activity dots, live note flash on M:, header MIDI indicator
 // ============================================================================
 
-#include "HemisphereAudioApplet.h"
 #include "braids/macro_oscillator.h"
 
 static const char* const braids_model_names[] = {
@@ -486,29 +485,7 @@ public:
         return braids_streams[get_side()];
     }
 
-    void Start() override {
-        HS::frame.MIDIState.any_channel_omni = true;
-        if (!pitch_cv.enabled()) {
-            pitch_cv.SetInput(get_side() == 0 ? 0 : (ADC_CHANNEL_COUNT > 2 ? 2 : 1));
-        }
-        if (!trig_cv.enabled()) {
-            trig_cv.SetGateInput(get_side() == 0 ? 0 : (DIGITAL_INPUT_COUNT > 2 ? 2 : 1));
-        }
-        stream().init();
-        stream().set_shape(shape);
-        stream().set_timbre(timbre * 0.01f);
-        stream().set_color(color * 0.01f);
-        stream().set_attack(attack_time * 0.01f);
-        stream().set_release(release_time * 0.01f);
-        stream().set_voice_mode((BraidsVoiceMode)voice_mode_idx);
-        update_gain();
-
-        PatchCableF32(InputF32(), 0, InputStream(), 0);
-        // TODO: mixer for passthru
-        PatchCable(InputStream(), 0, stream(), 0);
-        PatchCable(stream(), 0, OutputStream(), 0);
-        PatchCableF32(OutputStream(), 0, OutputF32(), 0);
-    }
+    void Start() final;
 
     void Unload() override {
         AllowRestart();
@@ -629,180 +606,7 @@ public:
         stream().set_voice_mode((BraidsVoiceMode)voice_mode_idx);
     }
 
-    void View() override {
-        // Header voice activity dots
-        int max_dots = (voice_mode_idx == BRAIDS_VOICE_MODE_MONO) ? 1 : NUM_BRAIDS_POLY;
-        uint8_t v_mask = stream().get_active_voice_mask();
-        for (int v = 0; v < max_dots; ++v) {
-            int vx = 38 + v * 3;
-            if (v_mask & (1 << v)) {
-                graphics.setPixel(vx, 2);
-                graphics.setPixel(vx, 3);
-            } else {
-                graphics.setPixel(vx, 3);
-            }
-        }
-
-        // Header MIDI RX indicator dot
-        if (millis() - last_midi_rx_tick < 300) {
-            graphics.setPixel(56, 2);
-            graphics.setPixel(56, 3);
-        }
-
-        const bool pg2 = (cursor >= PAGE2_START);
-
-        if (!pg2) {
-            // ── Page 1: Timbre & Sound Parameters ───────────────────────────
-            // Row 1: Model
-            gfxPrint(1, 15, "M");
-            gfxStartCursor(9, 15);
-            int disp_shape = (cursor == CURSOR_MODEL && EditMode()) ? shape : eff_disp_shape;
-            if (disp_shape >= 0 && disp_shape < NUM_BRAIDS_MODELS) {
-                gfxPrint(braids_model_names[disp_shape]);
-            }
-            gfxEndCursor(cursor == CURSOR_MODEL);
-
-            gfxStartCursor(46, 15);
-            gfxPrint(shape_cv);
-            gfxEndCursor(cursor == CURSOR_MODEL_CV, false, shape_cv.InputName());
-            gfxStartCursor(54, 15);
-            gfxPrint(shape_cv2);
-            gfxEndCursor(cursor == CURSOR_MODEL_CV2, false, shape_cv2.InputName());
-
-            // Row 2: Pitch
-            gfxStartCursor(1, 25);
-            gfxPrintTuningIndicator(pitch);
-            gfxEndCursor(cursor == CURSOR_PITCH_SEMI);
-
-            gfxStartCursor(11, 25);
-            {
-                float freq = PitchToRatio(pitch) * C3;
-                int shiftedFreq = static_cast<int>(roundf(freq * 10));
-                int int_part = shiftedFreq / 10;
-                int dec = shiftedFreq % 10;
-                if (int_part > 9999) graphics.printf("%6d", int_part);
-                else graphics.printf("%4d.%01d", int_part, dec);
-            }
-            gfxEndCursor(cursor == CURSOR_PITCH_FINE);
-
-            gfxStartCursor(46, 25);
-            gfxPrint(pitch_cv);
-            gfxEndCursor(cursor == CURSOR_PITCH_CV, false, pitch_cv.InputName());
-            gfxStartCursor(54, 25);
-            gfxPrint(pitch_cv2);
-            gfxEndCursor(cursor == CURSOR_PITCH_CV2, false, pitch_cv2.InputName());
-
-            // Row 3: Timbre
-            gfxPrint(1, 35, "Tmb");
-            gfxStartCursor(21, 35);
-            graphics.printf("%3d%%", timbre);
-            gfxEndCursor(cursor == CURSOR_TIMBRE);
-
-            gfxStartCursor(46, 35);
-            gfxPrint(timbre_cv);
-            gfxEndCursor(cursor == CURSOR_TIMBRE_CV, false, timbre_cv.InputName());
-            gfxStartCursor(54, 35);
-            gfxPrint(timbre_cv2);
-            gfxEndCursor(cursor == CURSOR_TIMBRE_CV2, false, timbre_cv2.InputName());
-
-            // Row 4: Color
-            gfxPrint(1, 45, "Col");
-            gfxStartCursor(21, 45);
-            graphics.printf("%3d%%", color);
-            gfxEndCursor(cursor == CURSOR_COLOR);
-
-            gfxStartCursor(46, 45);
-            gfxPrint(color_cv);
-            gfxEndCursor(cursor == CURSOR_COLOR_CV, false, color_cv.InputName());
-            gfxStartCursor(54, 45);
-            gfxPrint(color_cv2);
-            gfxEndCursor(cursor == CURSOR_COLOR_CV2, false, color_cv2.InputName());
-
-            // Row 5: Decay / Release
-            gfxPrint(1, 55, "Dec");
-            gfxStartCursor(21, 55);
-            if (release_time >= 100) graphics.print("INF");
-            else graphics.printf("%3d%%", release_time);
-            gfxEndCursor(cursor == CURSOR_RELEASE);
-
-            gfxStartCursor(46, 55);
-            gfxPrint(release_cv);
-            gfxEndCursor(cursor == CURSOR_RELEASE_CV, false, release_cv.InputName());
-            gfxStartCursor(54, 55);
-            gfxPrint(release_cv2);
-            gfxEndCursor(cursor == CURSOR_RELEASE_CV2, false, release_cv2.InputName());
-
-            gfxPrint(58, 2, "1");
-        } else {
-            // ── Page 2: Envelopes, Polyphony, Modulation & Inputs ───────────
-            // Row 1: Attack + Attack CV 1 & 2
-            gfxPrint(1, 15, "Atk");
-            gfxStartCursor(21, 15);
-            graphics.printf("%3d%%", attack_time);
-            gfxEndCursor(cursor == CURSOR_ATTACK);
-
-            gfxStartCursor(46, 15);
-            gfxPrint(attack_cv);
-            gfxEndCursor(cursor == CURSOR_ATTACK_CV, false, attack_cv.InputName());
-            gfxStartCursor(54, 15);
-            gfxPrint(attack_cv2);
-            gfxEndCursor(cursor == CURSOR_ATTACK_CV2, false, attack_cv2.InputName());
-
-            // Row 2: Polyphony Mode & MIDI Channel
-            gfxPrint(1, 25, "Ply:");
-            gfxStartCursor(21, 25);
-            if (voice_mode_idx == BRAIDS_VOICE_MODE_MONO) graphics.print("MON");
-            else if (voice_mode_idx == BRAIDS_VOICE_MODE_POLY_RR) graphics.print("RR5");
-            else if (voice_mode_idx == BRAIDS_VOICE_MODE_UNISON) graphics.print("UNI");
-            else graphics.print("CHD");
-            gfxEndCursor(cursor == CURSOR_VOICE_MODE);
-
-            gfxPrint(38, 25, "M:");
-            gfxStartCursor(47, 25);
-            if (midi_channel == 0) graphics.print("OFF");
-            else if (midi_channel == 17) graphics.print("OMN");
-            else graphics.printf("%2d", midi_channel);
-            gfxEndCursor(cursor == CURSOR_MIDI_CHANNEL);
-
-            // Row 3: Trigger CV & dB Level Control
-            gfxPrint(1, 35, "Trg:");
-            gfxStartCursor(20, 35);
-            gfxPrint(trig_cv);
-            gfxEndCursor(cursor == CURSOR_TRIG_CV, false, trig_cv.InputName(), "Gate");
-
-            gfxStartCursor(44, 35);
-            graphics.printf("%+2ddB", level_db);
-            gfxEndCursor(cursor == CURSOR_LEVEL);
-
-            // Row 4: Input Source & Gate/Button Map
-            gfxPrint(1, 45, "In:");
-            gfxStartCursor(23, 45);
-            uint8_t eff_src = get_effective_input_source();
-            if (cursor == CURSOR_INPUT_SOURCE && EditMode()) {
-                if (input_source == INPUT_SRC_CV) graphics.print("CV ");
-                else if (input_source == INPUT_SRC_MID) graphics.print("MID");
-                else if (input_source == INPUT_SRC_TGL) graphics.print("TGL");
-                else graphics.print("ALL");
-            } else {
-                if (input_source == INPUT_SRC_TGL) {
-                    graphics.print(eff_src == INPUT_SRC_MID ? "T:MD" : "T:CV");
-                } else if (input_source == INPUT_SRC_ALL) {
-                    graphics.print("ALL");
-                } else {
-                    graphics.print(eff_src == INPUT_SRC_MID ? "MID" : "CV ");
-                }
-            }
-            gfxEndCursor(cursor == CURSOR_INPUT_SOURCE);
-
-            gfxStartCursor(53, 45);
-            gfxPrint(src_gate);
-            gfxEndCursor(cursor == CURSOR_INPUT_SRC_GATE, false, src_gate.InputName(), "Gate");
-
-            gfxPrint(58, 2, "2");
-        }
-
-        gfxDisplayInputMapEditor();
-    }
+    void View() final;
 
     void OnButtonPress() override {
         if (CheckEditInputMapPress(
@@ -826,106 +630,9 @@ public:
         CursorToggle();
     }
 
-    void OnEncoderMove(int direction) override {
-        if (!EditMode()) {
-            MoveCursor(cursor, direction, CURSOR_COUNT - 1);
-            return;
-        }
+    void OnEncoderMove(int direction) final;
 
-        if (EditSelectedInputMap(direction)) return;
-
-        switch (cursor) {
-            case CURSOR_MODEL:
-                shape = (int8_t)constrain((int)shape + direction, 0, NUM_BRAIDS_MODELS - 1);
-                stream().set_shape(shape);
-                break;
-            case CURSOR_MODEL_CV:
-                shape_cv.ChangeSource(direction);
-                break;
-            case CURSOR_MODEL_CV2:
-                shape_cv2.ChangeSource(direction);
-                break;
-            case CURSOR_PITCH_SEMI:
-                pitch = constrain(pitch + direction * 128, MIN_PITCH, MAX_PITCH);
-                break;
-            case CURSOR_PITCH_FINE:
-                pitch = constrain(pitch + direction * 4, MIN_PITCH, MAX_PITCH);
-                break;
-            case CURSOR_PITCH_CV:
-                pitch_cv.ChangeSource(direction);
-                break;
-            case CURSOR_PITCH_CV2:
-                pitch_cv2.ChangeSource(direction);
-                break;
-            case CURSOR_TIMBRE:
-                timbre = (uint8_t)constrain((int)timbre + direction, 0, 100);
-                break;
-            case CURSOR_TIMBRE_CV:
-                timbre_cv.ChangeSource(direction);
-                break;
-            case CURSOR_TIMBRE_CV2:
-                timbre_cv2.ChangeSource(direction);
-                break;
-            case CURSOR_COLOR:
-                color = (uint8_t)constrain((int)color + direction, 0, 100);
-                break;
-            case CURSOR_COLOR_CV:
-                color_cv.ChangeSource(direction);
-                break;
-            case CURSOR_COLOR_CV2:
-                color_cv2.ChangeSource(direction);
-                break;
-            case CURSOR_RELEASE:
-                release_time = (uint8_t)constrain((int)release_time + direction, 0, 100);
-                break;
-            case CURSOR_RELEASE_CV:
-                release_cv.ChangeSource(direction);
-                break;
-            case CURSOR_RELEASE_CV2:
-                release_cv2.ChangeSource(direction);
-                break;
-            case CURSOR_ATTACK:
-                attack_time = (uint8_t)constrain((int)attack_time + direction, 0, 100);
-                break;
-            case CURSOR_ATTACK_CV:
-                attack_cv.ChangeSource(direction);
-                break;
-            case CURSOR_ATTACK_CV2:
-                attack_cv2.ChangeSource(direction);
-                break;
-            case CURSOR_VOICE_MODE:
-                voice_mode_idx = (uint8_t)constrain((int)voice_mode_idx + direction, 0, 3);
-                break;
-            case CURSOR_MIDI_CHANNEL:
-                midi_channel = (uint8_t)constrain((int)midi_channel + direction, 0, 17);
-                break;
-            case CURSOR_TRIG_CV:
-                trig_cv.ChangeSource(direction);
-                break;
-            case CURSOR_LEVEL:
-                level_db = (int8_t)constrain((int)level_db + direction, -48, 18);
-                update_gain();
-                break;
-            case CURSOR_INPUT_SOURCE:
-                input_source = (uint8_t)constrain((int)input_source + direction, 0, 3);
-                break;
-            case CURSOR_INPUT_SRC_GATE:
-                src_gate.ChangeSource(direction);
-                break;
-            default:
-                break;
-        }
-    }
-
-    void SetHelp() override {
-        help[HELP_DIGITAL1] = "Clock/Gate";
-        help[HELP_CV1]      = "1V/Oct";
-        help[HELP_CV2]      = "Timbre CV";
-        help[HELP_OUT1]     = "Audio L";
-        help[HELP_OUT2]     = "Audio R";
-        help[HELP_EXTRA1]   = "MIDI Ch / Poly";
-        help[HELP_EXTRA2]   = "In: CV / MIDI";
-    }
+    void SetHelp() override {}
 
     void OnDataRequest(std::array<uint64_t, CONFIG_SIZE>& data) override {
         data[0] = PackPackables(
@@ -1083,3 +790,293 @@ private:
     DigitalInputMap trig_cv;
     DigitalInputMap src_gate;
 };
+
+FLASHMEM void BraidsVoiceApplet::Start() {
+  HS::frame.MIDIState.any_channel_omni = true;
+  if (!pitch_cv.enabled()) {
+    pitch_cv.SetInput(get_side() == 0 ? 0 : (ADC_CHANNEL_COUNT > 2 ? 2 : 1));
+  }
+  if (!trig_cv.enabled()) {
+    trig_cv.SetGateInput(get_side() == 0 ? 0 : (DIGITAL_INPUT_COUNT > 2 ? 2 : 1));
+  }
+  stream().init();
+  stream().set_shape(shape);
+  stream().set_timbre(timbre * 0.01f);
+  stream().set_color(color * 0.01f);
+  stream().set_attack(attack_time * 0.01f);
+  stream().set_release(release_time * 0.01f);
+  stream().set_voice_mode((BraidsVoiceMode)voice_mode_idx);
+  update_gain();
+
+  PatchCableF32(InputF32(), 0, InputStream(), 0);
+  // TODO: mixer for passthru
+  PatchCable(InputStream(), 0, stream(), 0);
+  PatchCable(stream(), 0, OutputStream(), 0);
+  PatchCableF32(OutputStream(), 0, OutputF32(), 0);
+}
+
+FLASHMEM void BraidsVoiceApplet::View() {
+  // Header voice activity dots
+  int max_dots = (voice_mode_idx == BRAIDS_VOICE_MODE_MONO) ? 1 : NUM_BRAIDS_POLY;
+  uint8_t v_mask = stream().get_active_voice_mask();
+  for (int v = 0; v < max_dots; ++v) {
+    int vx = 38 + v * 3;
+    if (v_mask & (1 << v)) {
+      graphics.setPixel(vx, 2);
+      graphics.setPixel(vx, 3);
+    } else {
+      graphics.setPixel(vx, 3);
+    }
+  }
+
+  // Header MIDI RX indicator dot
+  if (millis() - last_midi_rx_tick < 300) {
+    graphics.setPixel(56, 2);
+    graphics.setPixel(56, 3);
+  }
+
+  const bool pg2 = (cursor >= PAGE2_START);
+
+  if (!pg2) {
+    // ── Page 1: Timbre & Sound Parameters ───────────────────────────
+    // Row 1: Model
+    gfxPrint(1, 15, "M");
+    gfxStartCursor(9, 15);
+    int disp_shape = (cursor == CURSOR_MODEL && EditMode()) ? shape : eff_disp_shape;
+    if (disp_shape >= 0 && disp_shape < NUM_BRAIDS_MODELS) {
+      gfxPrint(braids_model_names[disp_shape]);
+    }
+    gfxEndCursor(cursor == CURSOR_MODEL);
+
+    gfxStartCursor(46, 15);
+    gfxPrint(shape_cv);
+    gfxEndCursor(cursor == CURSOR_MODEL_CV, false, shape_cv.InputName());
+    gfxStartCursor(54, 15);
+    gfxPrint(shape_cv2);
+    gfxEndCursor(cursor == CURSOR_MODEL_CV2, false, shape_cv2.InputName());
+
+    // Row 2: Pitch
+    gfxStartCursor(1, 25);
+    gfxPrintTuningIndicator(pitch);
+    gfxEndCursor(cursor == CURSOR_PITCH_SEMI);
+
+    gfxStartCursor(11, 25);
+    {
+      float freq = PitchToRatio(pitch) * C3;
+      int shiftedFreq = static_cast<int>(roundf(freq * 10));
+      int int_part = shiftedFreq / 10;
+      int dec = shiftedFreq % 10;
+      if (int_part > 9999) graphics.printf("%6d", int_part);
+      else graphics.printf("%4d.%01d", int_part, dec);
+    }
+    gfxEndCursor(cursor == CURSOR_PITCH_FINE);
+
+    gfxStartCursor(46, 25);
+    gfxPrint(pitch_cv);
+    gfxEndCursor(cursor == CURSOR_PITCH_CV, false, pitch_cv.InputName());
+    gfxStartCursor(54, 25);
+    gfxPrint(pitch_cv2);
+    gfxEndCursor(cursor == CURSOR_PITCH_CV2, false, pitch_cv2.InputName());
+
+    // Row 3: Timbre
+    gfxPrint(1, 35, "Tmb");
+    gfxStartCursor(21, 35);
+    graphics.printf("%3d%%", timbre);
+    gfxEndCursor(cursor == CURSOR_TIMBRE);
+
+    gfxStartCursor(46, 35);
+    gfxPrint(timbre_cv);
+    gfxEndCursor(cursor == CURSOR_TIMBRE_CV, false, timbre_cv.InputName());
+    gfxStartCursor(54, 35);
+    gfxPrint(timbre_cv2);
+    gfxEndCursor(cursor == CURSOR_TIMBRE_CV2, false, timbre_cv2.InputName());
+
+    // Row 4: Color
+    gfxPrint(1, 45, "Col");
+    gfxStartCursor(21, 45);
+    graphics.printf("%3d%%", color);
+    gfxEndCursor(cursor == CURSOR_COLOR);
+
+    gfxStartCursor(46, 45);
+    gfxPrint(color_cv);
+    gfxEndCursor(cursor == CURSOR_COLOR_CV, false, color_cv.InputName());
+    gfxStartCursor(54, 45);
+    gfxPrint(color_cv2);
+    gfxEndCursor(cursor == CURSOR_COLOR_CV2, false, color_cv2.InputName());
+
+    // Row 5: Decay / Release
+    gfxPrint(1, 55, "Dec");
+    gfxStartCursor(21, 55);
+    if (release_time >= 100) graphics.print("INF");
+    else graphics.printf("%3d%%", release_time);
+    gfxEndCursor(cursor == CURSOR_RELEASE);
+
+    gfxStartCursor(46, 55);
+    gfxPrint(release_cv);
+    gfxEndCursor(cursor == CURSOR_RELEASE_CV, false, release_cv.InputName());
+    gfxStartCursor(54, 55);
+    gfxPrint(release_cv2);
+    gfxEndCursor(cursor == CURSOR_RELEASE_CV2, false, release_cv2.InputName());
+
+    gfxPrint(58, 2, "1");
+  } else {
+    // ── Page 2: Envelopes, Polyphony, Modulation & Inputs ───────────
+    // Row 1: Attack + Attack CV 1 & 2
+    gfxPrint(1, 15, "Atk");
+    gfxStartCursor(21, 15);
+    graphics.printf("%3d%%", attack_time);
+    gfxEndCursor(cursor == CURSOR_ATTACK);
+
+    gfxStartCursor(46, 15);
+    gfxPrint(attack_cv);
+    gfxEndCursor(cursor == CURSOR_ATTACK_CV, false, attack_cv.InputName());
+    gfxStartCursor(54, 15);
+    gfxPrint(attack_cv2);
+    gfxEndCursor(cursor == CURSOR_ATTACK_CV2, false, attack_cv2.InputName());
+
+    // Row 2: Polyphony Mode & MIDI Channel
+    gfxPrint(1, 25, "Ply:");
+    gfxStartCursor(21, 25);
+    if (voice_mode_idx == BRAIDS_VOICE_MODE_MONO) graphics.print("MON");
+    else if (voice_mode_idx == BRAIDS_VOICE_MODE_POLY_RR) graphics.print("RR5");
+    else if (voice_mode_idx == BRAIDS_VOICE_MODE_UNISON) graphics.print("UNI");
+    else graphics.print("CHD");
+    gfxEndCursor(cursor == CURSOR_VOICE_MODE);
+
+    gfxPrint(38, 25, "M:");
+    gfxStartCursor(47, 25);
+    if (midi_channel == 0) graphics.print("OFF");
+    else if (midi_channel == 17) graphics.print("OMN");
+    else graphics.printf("%2d", midi_channel);
+    gfxEndCursor(cursor == CURSOR_MIDI_CHANNEL);
+
+    // Row 3: Trigger CV & dB Level Control
+    gfxPrint(1, 35, "Trg:");
+    gfxStartCursor(20, 35);
+    gfxPrint(trig_cv);
+    gfxEndCursor(cursor == CURSOR_TRIG_CV, false, trig_cv.InputName(), "Gate");
+
+    gfxStartCursor(44, 35);
+    graphics.printf("%+2ddB", level_db);
+    gfxEndCursor(cursor == CURSOR_LEVEL);
+
+    // Row 4: Input Source & Gate/Button Map
+    gfxPrint(1, 45, "In:");
+    gfxStartCursor(23, 45);
+    uint8_t eff_src = get_effective_input_source();
+    if (cursor == CURSOR_INPUT_SOURCE && EditMode()) {
+      if (input_source == INPUT_SRC_CV) graphics.print("CV ");
+      else if (input_source == INPUT_SRC_MID) graphics.print("MID");
+      else if (input_source == INPUT_SRC_TGL) graphics.print("TGL");
+      else graphics.print("ALL");
+    } else {
+      if (input_source == INPUT_SRC_TGL) {
+        graphics.print(eff_src == INPUT_SRC_MID ? "T:MD" : "T:CV");
+      } else if (input_source == INPUT_SRC_ALL) {
+        graphics.print("ALL");
+      } else {
+        graphics.print(eff_src == INPUT_SRC_MID ? "MID" : "CV ");
+      }
+    }
+    gfxEndCursor(cursor == CURSOR_INPUT_SOURCE);
+
+    gfxStartCursor(53, 45);
+    gfxPrint(src_gate);
+    gfxEndCursor(cursor == CURSOR_INPUT_SRC_GATE, false, src_gate.InputName(), "Gate");
+
+    gfxPrint(58, 2, "2");
+  }
+
+  gfxDisplayInputMapEditor();
+}
+
+FLASHMEM void BraidsVoiceApplet::OnEncoderMove(int direction) {
+  if (!EditMode()) {
+    MoveCursor(cursor, direction, CURSOR_COUNT - 1);
+    return;
+  }
+
+  if (EditSelectedInputMap(direction)) return;
+
+  switch (cursor) {
+    case CURSOR_MODEL:
+      shape = (int8_t)constrain((int)shape + direction, 0, NUM_BRAIDS_MODELS - 1);
+      stream().set_shape(shape);
+      break;
+    case CURSOR_MODEL_CV:
+      shape_cv.ChangeSource(direction);
+      break;
+    case CURSOR_MODEL_CV2:
+      shape_cv2.ChangeSource(direction);
+      break;
+    case CURSOR_PITCH_SEMI:
+      pitch = constrain(pitch + direction * 128, MIN_PITCH, MAX_PITCH);
+      break;
+    case CURSOR_PITCH_FINE:
+      pitch = constrain(pitch + direction * 4, MIN_PITCH, MAX_PITCH);
+      break;
+    case CURSOR_PITCH_CV:
+      pitch_cv.ChangeSource(direction);
+      break;
+    case CURSOR_PITCH_CV2:
+      pitch_cv2.ChangeSource(direction);
+      break;
+    case CURSOR_TIMBRE:
+      timbre = (uint8_t)constrain((int)timbre + direction, 0, 100);
+      break;
+    case CURSOR_TIMBRE_CV:
+      timbre_cv.ChangeSource(direction);
+      break;
+    case CURSOR_TIMBRE_CV2:
+      timbre_cv2.ChangeSource(direction);
+      break;
+    case CURSOR_COLOR:
+      color = (uint8_t)constrain((int)color + direction, 0, 100);
+      break;
+    case CURSOR_COLOR_CV:
+      color_cv.ChangeSource(direction);
+      break;
+    case CURSOR_COLOR_CV2:
+      color_cv2.ChangeSource(direction);
+      break;
+    case CURSOR_RELEASE:
+      release_time = (uint8_t)constrain((int)release_time + direction, 0, 100);
+      break;
+    case CURSOR_RELEASE_CV:
+      release_cv.ChangeSource(direction);
+      break;
+    case CURSOR_RELEASE_CV2:
+      release_cv2.ChangeSource(direction);
+      break;
+    case CURSOR_ATTACK:
+      attack_time = (uint8_t)constrain((int)attack_time + direction, 0, 100);
+      break;
+    case CURSOR_ATTACK_CV:
+      attack_cv.ChangeSource(direction);
+      break;
+    case CURSOR_ATTACK_CV2:
+      attack_cv2.ChangeSource(direction);
+      break;
+    case CURSOR_VOICE_MODE:
+      voice_mode_idx = (uint8_t)constrain((int)voice_mode_idx + direction, 0, 3);
+      break;
+    case CURSOR_MIDI_CHANNEL:
+      midi_channel = (uint8_t)constrain((int)midi_channel + direction, 0, 17);
+      break;
+    case CURSOR_TRIG_CV:
+      trig_cv.ChangeSource(direction);
+      break;
+    case CURSOR_LEVEL:
+      level_db = (int8_t)constrain((int)level_db + direction, -48, 18);
+      update_gain();
+      break;
+    case CURSOR_INPUT_SOURCE:
+      input_source = (uint8_t)constrain((int)input_source + direction, 0, 3);
+      break;
+    case CURSOR_INPUT_SRC_GATE:
+      src_gate.ChangeSource(direction);
+      break;
+    default:
+      break;
+  }
+}
