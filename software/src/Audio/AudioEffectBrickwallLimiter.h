@@ -26,6 +26,7 @@
 #include <algorithm>
 #include <cmath>
 
+// TODO: convert to F32
 class AudioEffectBrickwallLimiter : public AudioStream {
 public:
     static constexpr int LOOKAHEAD_SAMPLES = 64;
