@@ -39,8 +39,7 @@ static const char* const limiter_knee_names[] = {
     "Hard", "Soft", "Warm"
 };
 
-template <AudioChannels Channels>
-class LimiterApplet : public HemisphereAudioApplet {
+class LimiterApplet : public HemisphereAudioAppletF32 {
 public:
     const char* applet_name() {
         return "Limiter";
@@ -50,20 +49,16 @@ public:
         limiter.reset();
         UpdateLimiterParams();
 
-        if (Channels == MONO) {
-            PatchCable(input, 0, limiter, 0);
-            PatchCable(limiter, 0, output, 0);
-        } else {
-            PatchCable(input, 0, limiter, 0);
-            PatchCable(input, 1, limiter, 1);
-            PatchCable(limiter, 0, output, 0);
-            PatchCable(limiter, 1, output, 1);
+        for (int ch = 0; ch < Channels(); ch++) {
+            PatchCableF32(InputF32(), ch, InputStream(), ch); // converter
+            PatchCable(InputStream(), ch, limiter, ch);
+            PatchCable(limiter, ch, OutputStream(), ch);
+            PatchCableF32(OutputStream(), ch, OutputF32(), ch); // converter
         }
         alloc_ok = true;
     }
 
     void Unload() override {
-        Disconnect();
         alloc_ok = false;
         AllowRestart();
     }
@@ -94,7 +89,7 @@ public:
         limiter.setBypass(bypassed);
 
         // In MONO mode, output Gain Reduction CV on Out 2 (0..5V)
-        if (Channels == MONO) {
+        if (Channels() == MONO) {
             float gr = limiter.getGainReductionDb();
             // Scale 0..18 dB GR to 0..HEMISPHERE_MAX_CV
             int cv_val = Proportion((int)(gr * 10.0f), 180, HEMISPHERE_MAX_CV);
@@ -102,17 +97,16 @@ public:
         }
     }
 
-    void View() override {
+    void View() final;
+    void mainview() {
         if (!alloc_ok) {
             gfxPrint(1, 15, "Out of RAM!");
             return;
         }
 
-        // Header
+        // Header override
         if (bypassed) {
             gfxHeader("*BYPASS*");
-        } else {
-            gfxHeader("Limiter");
         }
 
         float gr = limiter.getGainReductionDb();
@@ -305,20 +299,12 @@ public:
         UpdateLimiterParams();
     }
 
-    AudioStream* InputStream() override {
-        return &input;
-    }
-
-    AudioStream* OutputStream() override {
-        return &output;
-    }
-
 protected:
     void SetHelp() override {
-        help[HELP_DIGITAL1] = (Channels == STEREO) ? "Audio L" : "Audio In";
-        help[HELP_DIGITAL2] = (Channels == STEREO) ? "Audio R" : "Aux / CV";
-        help[HELP_OUT1]     = (Channels == STEREO) ? "Lim L"   : "Lim Out";
-        help[HELP_OUT2]     = (Channels == STEREO) ? "Lim R"   : "GR CV";
+        help[HELP_DIGITAL1] = (Channels() == STEREO) ? "Audio L" : "Audio In";
+        help[HELP_DIGITAL2] = (Channels() == STEREO) ? "Audio R" : "Aux / CV";
+        help[HELP_OUT1]     = (Channels() == STEREO) ? "Lim L"   : "Lim Out";
+        help[HELP_OUT2]     = (Channels() == STEREO) ? "Lim R"   : "GR CV";
         help[HELP_EXTRA1]   = "Brickwall Limiter";
         help[HELP_EXTRA2]   = "Aux: Bypass";
     }
@@ -348,9 +334,8 @@ private:
     CVInputMap drive_cv;
     CVInputMap rel_cv;
 
-    AudioPassthrough<Channels> input;
+    // TODO: convert to F32
     AudioEffectBrickwallLimiter limiter;
-    AudioPassthrough<Channels> output;
 
     void UpdateLimiterParams() {
         limiter.setCeiling(limiter_ceiling_values[ceiling_idx]);
@@ -360,3 +345,7 @@ private:
         limiter.setBypass(bypassed);
     }
 };
+
+FLASHMEM void LimiterApplet::View() {
+  mainview();
+}
