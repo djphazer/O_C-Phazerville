@@ -31,8 +31,7 @@ static const char* const looper_sync_names[] = {
 };
 static constexpr int NUM_LOOPER_SYNCS = sizeof(looper_sync_names) / sizeof(looper_sync_names[0]);
 
-template <AudioChannels Channels>
-class LooperApplet : public HemisphereAudioApplet {
+class LooperApplet : public HemisphereAudioAppletF32 {
 public:
     const char* applet_name() {
         return "Looper";
@@ -40,9 +39,11 @@ public:
 
     void Start() override {
         alloc_ok = looper.begin();
-        for (int ch = 0; ch < Channels; ++ch) {
-            PatchCable(input, ch, looper, ch);
-            PatchCable(looper, ch, output, ch);
+        for (int ch = 0; ch < Channels(); ++ch) {
+          PatchCableF32(InputF32(), ch, InputStream(), ch);
+          PatchCable(InputStream(), ch, looper, ch);
+          PatchCable(looper, ch, OutputStream(), ch);
+          PatchCableF32(OutputStream(), ch, OutputF32(), ch);
         }
     }
 
@@ -100,7 +101,7 @@ public:
         looper.setSpeed(eff_spd);
     }
 
-    void View() override {
+    FLASHMEM void View() override {
         if (!alloc_ok) {
             gfxPrint(1, 25, "Out of RAM!");
             return;
@@ -307,14 +308,8 @@ public:
         sync_mode = (uint8_t)constrain((int)sync_mode, 0, NUM_LOOPER_SYNCS - 1);
     }
 
-    AudioStream* InputStream() override { return &input; }
-    AudioStream* OutputStream() override { return &output; }
-
 protected:
-    void SetHelp() override {
-        help[HELP_EXTRA1] = "Aux/Tr: Rec/Dub";
-        help[HELP_EXTRA2] = "Sync: Free/Bars";
-    }
+    void SetHelp() override {}
 
 private:
     enum Cursor {
@@ -389,7 +384,5 @@ private:
     CVInputMap spd_cv;
     CVInputMap spd_cv2;
 
-    AudioPassthrough<Channels> input;
-    AudioEffectLooper<Channels> looper;
-    AudioPassthrough<Channels> output;
+    AudioEffectLooper<2> looper;
 };
