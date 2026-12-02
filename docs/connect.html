@@ -16,6 +16,7 @@
   button.on { background:#2b3b2b; border-color:#4a7a4a; color:#dfe; }
   select { background:#141418; color:#ddd; border:1px solid #333; border-radius:6px;
            padding:5px; font:inherit; font-size:12px; }
+  #clock-status { color:#888; margin-right:auto; font-size:13px; }
   #status { color:#888; margin-left:auto; font-size:13px; }
   #tag { padding:2px 8px; border:1px solid #444; border-radius:10px; font-size:12px; color:#aaa; }
   .sep { width:1px; align-self:stretch; background:#282830; margin:0 2px; }
@@ -63,9 +64,18 @@
 </head>
 <body>
   <div id="bar">
-    <button id="connect">Connect</button>
-    <button id="disconnect" disabled="">Disconnect</button>
-    <span id="tag">...</span>
+    <div class="grid-col">
+      <div>Serial:
+        <button id="connect">Connect</button>
+        <button id="disconnect" disabled="">Disconnect</button>
+        <span id="tag">...</span>
+      </div>
+      <div>MIDI
+        <label>In: <select id="midi_in"></select></label>
+        <label>Out: <select id="midi_out"></select></label>
+        <button id="midi-btn">On</button>
+      </div>
+    </div>
     <span class="sep"></span>
     <button id="mainbtn" title="mirror of the module screen">Main</button>
     <button id="quadbtn" title="four views at once">Quad</button>
@@ -76,6 +86,8 @@
     <button id="save" disabled="">Save PNG</button>
     <span class="sep"></span>
     <button id="hey" disabled="">hey.</button>
+    <span class="sep"></span>
+    <span id="clock-status"></span>
     <span id="status">Web Serial: click Connect and pick the module's serial port.</span>
   </div>
 
@@ -114,7 +126,7 @@
   </div>
 
   <div id="mainview" class="grid">
-    <div id="screenX" class="oled cell">
+    <div id="screenX" class="oled clickable cell">
       <canvas></canvas>
       <div class="hint">Live UI</div>
     </div>
@@ -145,7 +157,7 @@
   </div>
 
   <div id="serial" hidden="">
-    <div class="hint">Serial Console Log</div>
+    <div class="hint">Serial/MIDI Console Log</div>
     <div>
       <button id="clr-btn">Clear</button>
       <button id="lfs-btn">LFS Files</button>
@@ -171,6 +183,10 @@ const clearConsole = ()=> $("consoleview").textContent = "";
 const OLED_W = 128;
 const OLED_H = 64;
 const BG = [8, 8, 10];
+function get_scale(){
+  const vertpad = $("bar").getBoundingClientRect().height + $("control").getBoundingClientRect().height;
+  return Math.max(1, Math.min(9, Math.floor(Math.min((window.innerWidth - 80) / OLED_W, (window.innerHeight - vertpad) / OLED_H)))) / 2;
+}
 
 let live_view = []; // decoded frame data
 let live_freeze = [false, false, false, false];
@@ -191,7 +207,7 @@ function drawSimple(cv, source, frozen){
 
 function drawFrame(screen){
   const cv = document.querySelector("#screen"+screen+" canvas");
-  const sc = Math.max(1, Math.min(9, Math.floor(Math.min((window.innerWidth - 80) / OLED_W, (window.innerHeight - 200) / OLED_H)))) / 2;
+  const sc = get_scale();
   if (cv.width !== OLED_W*sc || cv.height !== OLED_H*sc) { cv.width = OLED_W*sc; cv.height = OLED_H*sc; }
   if (live_view[screen]) drawSimple(cv, live_view[screen], live_freeze[screen]);
 }
@@ -257,9 +273,7 @@ async function loop(){
       }
 
       // check messages
-      while (inbox.length) {
-        appendConsole(inbox.shift());
-      }
+      while (inbox.length) { appendConsole(inbox.shift()); }
 
       if (sayhey) {
         const t = await transactText("hey.");
@@ -274,13 +288,14 @@ async function loop(){
       switch (viewmode){
         case 0: // Main - one screen surrounded by controls
           {
+            if (live_freeze['X']) {
+              cycleOK = true;
+              break;
+            }
             const f = await transactFrame(' ', OLED_W*OLED_H/8, 600);
             if (f) {
-              live_view[0] = buildScreen(f);
-              const cv = document.querySelector("#screenX canvas");
-              const sc = Math.max(1, Math.min(9, Math.floor(Math.min((window.innerWidth - 80) / OLED_W, (window.innerHeight - 200) / OLED_H))));
-              if (cv.width !== OLED_W*sc || cv.height !== OLED_H*sc) { cv.width = OLED_W*sc; cv.height = OLED_H*sc; }
-              drawSimple(cv, live_view[0], false);
+              live_view['X'] = buildScreen(f);
+              drawFrame('X');
               setTag("LIVE");
               cycleOK = true;
             }
@@ -294,15 +309,15 @@ async function loop(){
             }
             // Framebuffer refresh - one of 4 screens - 128x64 px
             const screen = loop_phase % 4;
-            if (!live_freeze[screen]) {
-              const f = await transactFrame("S" + screen, OLED_W*OLED_H/8, 600);
-              if (f) {
-                live_view[screen] = buildScreen(f);
-                drawFrame(screen);
-                setTag("LIVE");
-                cycleOK = true;
-              }
-            } else {
+            if (live_freeze[screen]) {
+              cycleOK = true;
+              break;
+            }
+            const f = await transactFrame("S" + screen, OLED_W*OLED_H/8, 600);
+            if (f) {
+              live_view[screen] = buildScreen(f);
+              drawFrame(screen);
+              setTag("LIVE");
               cycleOK = true;
             }
             break;
@@ -320,7 +335,7 @@ async function loop(){
     } catch(e){
       if (!running) break;
       // A one-off exception is usually a viewer bug, and not a dead link
-      console.error("yo, check this exception i caught:", e);
+      console.error("Exception:", e);
       if (++loop_err_count < 3) {
         setStatus("Warning: " + e.message + " (details in console)");
         await sleep(100);
@@ -530,13 +545,16 @@ function switchTo(v){
     $("quadview").hidden = false;
     $("quadbtn").disabled = true;
   } else if (2 == v) {
-    $("serial").hidden = !$("serial").hidden;
+    const el = $("serial");
+    el.hidden = !el.hidden;
+    $("serialcon").classList.toggle("on", !el.hidden);
     return;
   }
   viewmode = v;
 }
 function toggle_controls(){
   $("control").hidden = !$("control").hidden;
+  $("t-control").classList.toggle("on", !$("control").hidden);
 }
 
 // ---- remote control ----
@@ -576,6 +594,65 @@ function savePng(){
   a.click();
 }
 
+// ---- WebMIDI ------------------------------------
+let midiAccess = null;
+let activeIn = null;
+let activeOut = null;
+const elIn = $('midi_in');
+const elOut = $('midi_out');
+const midiBtn = $("midi-btn");
+const init_ports = ()=>{
+  elIn.innerHTML = '';
+  for (const input of midiAccess.inputs.values()){
+    elIn.add(new Option(input.name, input.id));
+  }
+  elOut.innerHTML = '';
+  for (const output of midiAccess.outputs.values()){
+    elOut.add(new Option(output.name, output.id));
+  }
+  setStatus("WebMIDI connected");
+};
+async function initMIDI() { // call this only once!
+  if (!navigator.requestMIDIAccess) { setStatus("WebMIDI unavailable."); return; }
+  try {
+    midiAccess = await navigator.requestMIDIAccess({sysex:true});
+    midiAccess.onstatechange = init_ports;
+    init_ports();
+    //bind_ports();
+    elIn.addEventListener('change', bind_ports());
+    elOut.addEventListener('change', bind_ports());
+  } catch(e){ setStatus("MIDI Error: "+e.message); }
+}
+function bind_ports(){
+  midi_unbind();
+  activeIn = midiAccess.inputs.get(elIn.value) || null;
+  activeOut = midiAccess.outputs.get(elOut.value) || null;
+  if (activeIn) {
+    activeIn.onmidimessage = handleMIDI;
+    midiBtn.classList.toggle("on", true);
+  }
+}
+function midi_unbind(){
+  if (activeIn) activeIn.onmidimessage = null;
+  activeIn = null;
+  midiBtn.classList.toggle("on", false);
+}
+let clkticks = 0;
+function clocktick(){
+  if (++clkticks >= 24){ clkticks=0; }
+  let txt = "MIDI Clock";
+  for(let i=0;i < clkticks; ++i){ txt += '.'; }
+  $("clock-status").innerText=txt;
+}
+function handleMIDI(ev){
+  const data = ev.data;
+
+  if (data[0] == 0xF8) { clocktick(); return; }
+
+  const hex = Array.from(data).map(b =>b.toString(16).padStart(2,'0').toUpperCase()).join(' ');
+  appendConsole(`MIDI Rx (${data.length} bytes): ${hex}`);
+}
+
 // --- OK READY LETS GO
 $("connect").onclick = connect;
 $("disconnect").onclick = disconnect;
@@ -585,11 +662,19 @@ $("t-control").onclick = toggle_controls;
 $("mainbtn").onclick = ()=>switchTo(0);
 $("quadbtn").onclick = ()=>switchTo(1);
 $("serialcon").onclick = ()=>switchTo(2);
+midiBtn.addEventListener("click", ()=>{
+  if (activeIn) {
+    midi_unbind();
+  } else {
+    bind_ports();
+  }
+});
 
 $("screen0").onclick = ()=>{ freezeScreen(0); };
 $("screen1").onclick = ()=>{ freezeScreen(1); };
 $("screen2").onclick = ()=>{ freezeScreen(2); };
 $("screen3").onclick = ()=>{ freezeScreen(3); };
+$("screenX").onclick = ()=>{ freezeScreen('X'); };
 
 $("a-btn").onclick = (e)=>{ sendControl(e.ctrlKey?"a~a": (e.shiftKey?"A":"a")); };
 $("b-btn").onclick = (e)=>{ sendControl(e.ctrlKey?"b~b": e.shiftKey?"B":"b"); };
@@ -617,6 +702,8 @@ $("sdcard-btn").onclick = ()=>{ cmd_q = "s"; };
 $("crash-btn").onclick = ()=>{ cmd_q = "?"; };
 
 switchTo(0);
+initMIDI();
+toggle_controls();
 
 </script>
 
