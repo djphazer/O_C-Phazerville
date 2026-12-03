@@ -37,9 +37,12 @@
 #if defined(__IMXRT1062__)
 #include <USBHost_t36.h>
 
+struct MyMidiSettings : public midi::DefaultSettings, midi::DefaultSerialSettings {
+  static const unsigned SysExMaxSize = 512;
+};
 #if defined(ARDUINO_TEENSY41)
 extern MIDIDevice_BigBuffer usbHostMIDI[2];
-extern midi::MidiInterface<midi::SerialMIDI<HardwareSerial> > MIDI1;
+extern midi::MidiInterface<midi::SerialMIDI<HardwareSerial>, MyMidiSettings> MIDI1;
 #endif
 #endif
 

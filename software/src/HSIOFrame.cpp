@@ -5,10 +5,9 @@
 
 bool SystemExclusiveHandler::ListenForSysEx() {
   bool heard_sysex = 0;
-  if (HS::frame.MIDIState.syxdata) {
+  if (HS::frame.MIDIState.syxlen) {
     OnReceiveSysEx();
     heard_sysex = 1;
-    HS::frame.MIDIState.syxdata = nullptr;
     HS::frame.MIDIState.syxlen = 0;
   }
   return heard_sysex;
