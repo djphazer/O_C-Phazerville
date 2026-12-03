@@ -60,7 +60,7 @@ MIDIDevice_BigBuffer usbHostMIDI[2] {
 USBHIDParser hid1(thisUSB);
 JoystickController joystick(thisUSB);
 #endif
-MIDI_CREATE_INSTANCE(HardwareSerial, Serial8, MIDI1);
+MIDI_CREATE_CUSTOM_INSTANCE(HardwareSerial, Serial8, MIDI1, MyMidiSettings);
 #include "AudioIO.h"
 #include "usb_desc.h"
 #include "Wire.h"
@@ -94,6 +94,12 @@ void ScanI2C() {
 
   interrupts();
 }
+
+void handleUSBSysEx(const uint8_t *data, uint16_t size, bool last) {
+  // pass thru to TRS directly
+  Serial8.write(data, size);
+}
+
 #endif // ARDUINO_TEENSY41
 
 uint_fast8_t MENU_REDRAW = true;
@@ -428,8 +434,13 @@ FLASHMEM void setup() {
 #if defined(ARDUINO_TEENSY41)
   // Standard MIDI I/O on Serial8, only for Teensy 4.1
   if (MIDI_Uses_Serial8) {
+    static uint8_t txbuf[512] = {0};
+    static uint8_t rxbuf[512] = {0};
+    Serial8.addMemoryForWrite(txbuf, sizeof(txbuf));
+    Serial8.addMemoryForRead(rxbuf, sizeof(rxbuf));
     Serial8.begin(31250);
     MIDI1.begin(MIDI_CHANNEL_OMNI);
+    usbMIDI.setHandleSysEx(handleUSBSysEx);
   }
   // USB Host support for 4.1 only
   thisUSB.begin();
@@ -802,11 +813,19 @@ void Redraw() {
 }
 
 namespace HS {
-static elapsedMicros midi_timeout = 0;
+//static elapsedMicros midi_timeout = 0;
 
 #if defined(ARDUINO_TEENSY41)
 void SendMIDIThru(const MIDIMessage &msg, uint8_t exclude_mask) {
   exclude_mask |= midi_thru_disable;
+
+  if (msg.message == midi::SystemExclusive) {
+    // if (~exclude_mask & mMaskSerial)
+    //   MIDI1.sendSysEx(HS::frame.MIDIState.syxlen, HS::frame.MIDIState.syxdata, true);
+    if (~exclude_mask & mMaskUSBDev)
+      usbMIDI.sendSysEx(HS::frame.MIDIState.syxlen, HS::frame.MIDIState.syxdata, true);
+    return;
+  }
 
   // MIDI monitor: log thru traffic as OUT (only if some port will send it)
   if (msg.message != midi::Clock &&
@@ -845,7 +864,7 @@ void ProcessMIDI(T1 &device) {
     const bool clkrx = ~midi_clkrx_disable & thrumask;
     const bool msgrx = ~midi_msgrx_disable & thrumask;
 
-    while (midi_timeout < 60 && device.read()) {
+    while (device.read()) {
       const MIDIMessage msg = {
         device.getChannel(),
         device.getType(),
@@ -861,11 +880,15 @@ void ProcessMIDI(T1 &device) {
         MidiLog::Push(false, msg.message, msg.channel, msg.data1, msg.data2);
 
       switch (msg.message) {
-        case midi::SystemExclusive:
-          // cache the pointer for apps to consume
-          f.MIDIState.syxdata = device.getSysExArray();
+        case midi::SystemExclusive: {
           f.MIDIState.syxlen = device.getSysExArrayLength();
+          // cache the data pointer
+          f.MIDIState.syxdata = device.getSysExArray();
+          // cache the data for apps to consume
+          // uint8_t* payload = device.getSysExArray();
+          // memcpy(f.MIDIState.syxdata, payload, f.MIDIState.syxlen);
           continue; // don't send to Thru
+        }
 
         case midi::ProgramChange:
           if (msg.channel == f.MIDIState.pc_channel || f.MIDIState.pc_channel == f.MIDIState.PC_OMNI) {
@@ -942,7 +965,7 @@ FLASHMEM __attribute__((noinline)) void loop() {
     }
 
     // -- Process MIDI
-    HS::midi_timeout = 0;
+    //HS::midi_timeout = 0;
     // top-level MIDI-to-CV handling - alters frame outputs
     HS::ProcessMIDI(usbMIDI);
 #if defined(ARDUINO_TEENSY41)
