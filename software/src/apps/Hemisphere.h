@@ -1509,18 +1509,17 @@ private:
 #endif
     }
 
-    HemisphereApplet* GetApplet(int id, size_t h) const {
-        // TODO: names and icons should be static... then again,
-        //       using get_applet() will make sure applets are available
-        //       as soon as presets are enumerated
-#ifdef __IMXRT1062__
-        uint64_t data = 0;
-        PhzConfig::getValue(id << 9 | APPLET_METADATA_KEY, data);
-        int idx = HS::get_applet_index_by_id( Unpack(data, PackLocation{h*8, 8}) );
-        return HS::get_applet(idx, h);
-#else
-        return hem_presets[id].GetApplet(h);
-#endif
+    const uint8_t* GetAppletIcon(int id, size_t h) const {
+      uint64_t data = 0;
+      PhzConfig::getValue(id << 9 | APPLET_METADATA_KEY, data);
+      int idx = HS::get_applet_index_by_id( Unpack(data, PackLocation{h*8, 8}) );
+      return HS::get_applet_icon(idx);
+    }
+    const char* GetAppletName(int id, size_t h) const {
+      uint64_t data = 0;
+      PhzConfig::getValue(id << 11 | APPLET_METADATA_KEY, data);
+      int idx = HS::get_applet_index_by_id( Unpack(data, PackLocation{h*8, 8}) );
+      return HS::get_applet_name(idx);
     }
     void DrawPresetSelector() const {
         const char * const hdrtxt[] = { "DEL!", "Load", "Save", "???" };
@@ -1542,11 +1541,11 @@ private:
             if (!isValidPreset(i))
                 gfxPrint(18, y, "(empty)");
             else {
-                gfxIcon(18, y, GetApplet(i, 0)->applet_icon());
-                gfxPrint(26, y, GetApplet(i, 0)->applet_name());
+                gfxIcon(18, y, GetAppletIcon(i, 0));
+                gfxPrint(26, y, GetAppletName(i, 0));
                 gfxPrint(", ");
-                gfxPrint(GetApplet(i, 1)->applet_name());
-                gfxIcon(120, y, GetApplet(i, 1)->applet_icon(), true);
+                gfxPrint(GetAppletName(i, 1));
+                gfxIcon(120, y, GetAppletIcon(i, 1), true);
             }
 
             y += 10;

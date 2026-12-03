@@ -612,11 +612,11 @@ private:
     return get_stereo_applet(slot, selected_stereo_applets[slot]);
   }
 
-  HemisphereAudioApplet& get_listed_mono_applet(HEM_SIDE side, int slot) {
+  const char* get_listed_mono_applet(HEM_SIDE side, int slot) {
     if (cursor[side] == slot && state[side] == SWITCH_APPLET) {
-      return get_mono_applet(side, slot, candidate[side]);
+      return mono_applets.getName(candidate[side]);
     }
-    return get_selected_mono_applet(side, slot);
+    return mono_applets.getName(selected_mono_applets[side][slot]);
   }
 
   template <size_t N>
@@ -639,13 +639,13 @@ private:
       return get_applet_ix_by_id(stereo_appletIds, id, default_value);
   }
 
-  HemisphereAudioApplet& get_listed_stereo_applet(int slot) {
+  const char* get_listed_stereo_applet(int slot) {
     ForEachSide(side) {
       if (cursor[side] == slot && state[side] == SWITCH_APPLET) {
-        return get_stereo_applet(slot, candidate[side]);
+        return stereo_applets.getName(candidate[side]);
       }
     }
-    return get_selected_stereo_applet(slot);
+    return stereo_applets.getName(selected_stereo_applets[slot]);
   }
 
   HemisphereAudioApplet& get_selected_applet(HEM_SIDE side) {
@@ -660,7 +660,8 @@ private:
   void print_applet_line(int slot) {
     int y = 15 + 10 * slot;
     if (IsStereo(slot)) {
-      const char* name = get_listed_stereo_applet(slot).applet_name();
+      // TODO: grab from constexpr list of names instead of instantiating the applet
+      const char* name = get_listed_stereo_applet(slot);
       const int l = static_cast<int>(strlen(name));
       if (state[0] != EDIT_APPLET && state[1] != EDIT_APPLET) {
         gfxPrint(64 - l * 3, y, name);
@@ -674,7 +675,7 @@ private:
     } else {
       ForEachSide(side) {
         if (state[side] != EDIT_APPLET) {
-          const char* name = get_listed_mono_applet(side, slot).applet_name();
+          const char* name = get_listed_mono_applet(side, slot);
           const int l = static_cast<int>(strlen(name));
           gfxPrint(8 + side * (110 - l * 6), y, name);
         }

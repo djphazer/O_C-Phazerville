@@ -1629,11 +1629,17 @@ private:
       uint64_t data;
       return PhzConfig::getValue(id << 11 | APPLET_METADATA_KEY, data);
     }
-    HemisphereApplet* GetApplet(int id, size_t h) const {
-        uint64_t data = 0;
-        PhzConfig::getValue(id << 11 | APPLET_METADATA_KEY, data);
-        int idx = HS::get_applet_index_by_id( Unpack(data, PackLocation{h*8, 8}) );
-        return HS::get_applet(idx, HEM_SIDE(h));
+    const uint8_t* GetAppletIcon(int id, size_t h) const {
+      uint64_t data = 0;
+      PhzConfig::getValue(id << 11 | APPLET_METADATA_KEY, data);
+      int idx = HS::get_applet_index_by_id( Unpack(data, PackLocation{h*8, 8}) );
+      return HS::get_applet_icon(idx);
+    }
+    const char* GetAppletName(int id, size_t h) const {
+      uint64_t data = 0;
+      PhzConfig::getValue(id << 11 | APPLET_METADATA_KEY, data);
+      int idx = HS::get_applet_index_by_id( Unpack(data, PackLocation{h*8, 8}) );
+      return HS::get_applet_name(idx);
     }
     void DrawPresetSelector() const {
         const char * const hdrtxt[] = { "DEL!", "Load", "Save", "???" };
@@ -1668,11 +1674,11 @@ private:
             if (!isValidPreset(i))
                 gfxPrint(18, y, "(empty)");
             else {
-                gfxIcon(18, y, GetApplet(i, LEFT_HEMISPHERE)->applet_icon());
-                gfxPrint(26, y, GetApplet(i, LEFT_HEMISPHERE)->applet_name());
+                gfxIcon(18, y, GetAppletIcon(i, LEFT_HEMISPHERE));
+                gfxPrint(26, y, GetAppletName(i, LEFT_HEMISPHERE));
                 gfxPrint(", ");
-                gfxPrint(GetApplet(i, RIGHT_HEMISPHERE)->applet_name());
-                gfxIcon(120, y, GetApplet(i, RIGHT_HEMISPHERE)->applet_icon(), true);
+                gfxPrint(GetAppletName(i, RIGHT_HEMISPHERE));
+                gfxIcon(120, y, GetAppletIcon(i, RIGHT_HEMISPHERE), true);
             }
 
             y += 10;
