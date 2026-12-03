@@ -38,7 +38,7 @@ OC_APP_CLASS(AppQuadrants, TWOCCS("QS"), "Quadrants", "4x Applets"),
 public:
   OC_APP_INTERFACE_DECLARE(AppQuadrants, 0);
 
-    void Start() {
+    FLASHMEM void Start() {
         audio_app.Init();
 
         //bank_filename[16] = "BANK_000.DAT";
@@ -69,7 +69,7 @@ public:
         //SetApplet(HEM_SIDE(3), HS::get_applet_index_by_id(71)); // Pigeons
     }
 
-    void Resume() {
+    FLASHMEM void Resume() {
         SetBank(bank_num);
 
         if (preset_id < 0) {
@@ -80,7 +80,7 @@ public:
 
         for (auto& env : HS::env_) env.reset();
     }
-    void Suspend() {
+    FLASHMEM void Suspend() {
         if (preset_id >= 0) {
             if (HS::auto_save_enabled)
               StoreToPreset(preset_id);
@@ -88,7 +88,7 @@ public:
             //OnSendSysEx();
         }
     }
-    void SetBank(uint8_t id) {
+    FLASHMEM void SetBank(uint8_t id) {
       bank_filename[5] = '0' + char(id / 100);
       bank_filename[6] = '0' + char(id / 10 % 10);
       bank_filename[7] = '0' + char(id % 10);
@@ -181,7 +181,7 @@ public:
         VERSION_KEY = 0xFFFF // 65535
     };
 
-    void DeletePreset(int id) {
+    FLASHMEM void DeletePreset(int id) {
         uint16_t preset_key = id << 11;
         // non-global values are all 0-99 in the enum
         for (int i = 0; i < 100; ++i) {
@@ -192,7 +192,7 @@ public:
     }
 
     void StoreToPreset(int id);
-    void store_to_preset(int id) {
+    FLASHMEM void store_to_preset(int id) {
         preset_id = id;
         audio_preset_id = id;
         // preset id is upper 5 bits - 32 presets per bank
@@ -336,7 +336,7 @@ public:
     }
 
     void LoadFromPreset(int id);
-    void load_from_preset(int id) {
+    FLASHMEM void load_from_preset(int id) {
         preset_id = id;
         queued_preset = -1;
 
@@ -423,12 +423,12 @@ public:
 
         PokePopup(PRESET_POPUP, OC::Strings::capital_letters[id]);
     }
-    void load_audio(int id) {
+    FLASHMEM void load_audio(int id) {
         audio_preset_id = id;
         audio_app.LoadPreset(id);
         PokePopup(PRESET_POPUP, OC::Strings::capital_letters[id]);
     }
-    void LoadGlobals() {
+    FLASHMEM void LoadGlobals() {
         // applet filtering
         PhzConfig::getValue(FILTERMASK1_KEY, HS::hidden_applets[0]);
         PhzConfig::getValue(FILTERMASK2_KEY, HS::hidden_applets[1]);
@@ -556,7 +556,7 @@ public:
         next_applet_index[h] = index;
     }
 
-    void HandleMIDIMessage(const HS::MIDIMessage &msg) final {
+    FLASHMEM void HandleMIDIMessage(const HS::MIDIMessage &msg) final {
       for (int h = 0; h < APPLET_SLOTS; h++) {
         active_applet[h]->OnMIDIMessage(msg);
       }
@@ -595,7 +595,7 @@ public:
         HemisphereApplet::ProcessCursors();
     }
 
-    void DrawFullScreen() const {
+    FLASHMEM void DrawFullScreen() const {
       // applet UI view, fullscreen and parked
       active_applet[zoom_slot]->BaseView(true, true);
       // Applets 3 and 4 get inverted titles
@@ -603,7 +603,7 @@ public:
       // a helpful arrow
       gfxIcon(64 - 8*(zoom_slot & 1), 1, DOWN_ICON, true);
     }
-    void DrawAppletConfig() const {
+    FLASHMEM void DrawAppletConfig() const {
       if (select_mode == zoom_slot) {
         showhide_cursor.Scroll(next_applet_index[zoom_slot] - showhide_cursor.cursor_pos());
         DrawAppletList(CursorBlink());
@@ -663,7 +663,7 @@ public:
       gfxDisplayInputMapEditor();
     }
 
-    void DrawOverview() const {
+    FLASHMEM void DrawOverview() const {
       active_applet[0]->gfxHeader(0);
       active_applet[1]->gfxHeader(0);
       active_applet[2]->gfxHeader(54);
@@ -697,7 +697,7 @@ public:
     }
 
     // Fullscreen of all 4 CV applets
-    void RenderQuadApplets() const {
+    FLASHMEM void RenderQuadApplets() const {
       graphics.setScreen(0);
       active_applet[0]->BaseView(true, true);
 
@@ -714,7 +714,7 @@ public:
       gfxInvert(64, 0, 63, 10); // inverted titles
     }
     // Compact default views
-    void RenderAll() const {
+    FLASHMEM void RenderAll() const {
       // Screen 0 - two visible applets
       graphics.setScreen(0);
       for (int h = 0; h < 2; h++) {
@@ -747,7 +747,7 @@ public:
     }
 
     // Config menus, or Preset picker or Overview
-    void DrawConfig() const {
+    FLASHMEM void DrawConfig() const {
       switch (config_page) {
         case LOADSAVE_POPUP:
           PokePopup(MENU_POPUP);
@@ -780,7 +780,7 @@ public:
       }
     }
 
-    void View() const {
+    FLASHMEM void View() const {
         int screen = 0;
         if (preset_cursor || config_page > LOADSAVE_POPUP) {
           screen = 2;
@@ -832,7 +832,7 @@ public:
     }
 
     // always act-on-press for encoder
-    void DelegateEncoderPush(const UI::Event &event) {
+    FLASHMEM void DelegateEncoderPush(const UI::Event &event) {
         int h = (event.control == OC::CONTROL_BUTTON_L) ? LEFT_HEMISPHERE : RIGHT_HEMISPHERE;
         HEM_SIDE slot = HEM_SIDE(view_slot[h]*2 + h);
 
@@ -954,7 +954,7 @@ public:
         return false;
     }
 
-    void DelegateEncoderMovement(const UI::Event &event) {
+    FLASHMEM void DelegateEncoderMovement(const UI::Event &event) {
         const int increment = event.value;
         int h = (event.control == OC::CONTROL_ENCODER_L) ? LEFT_HEMISPHERE : RIGHT_HEMISPHERE;
         HEM_SIDE slot = HEM_SIDE(view_slot[h]*2 + h);
@@ -1211,7 +1211,7 @@ private:
         MAX_CURSOR = MIDI_MSGTX_USBHOST2
     };
 
-    void Randomizer(bool audio = false) {
+    FLASHMEM void Randomizer(bool audio = false) {
       static uint8_t cycle = 0;
 
       if (audio) audio_app.ReInit();
@@ -1275,7 +1275,7 @@ private:
       ++cycle %= 6;
     }
 
-    void ConfigEncoderAction(int h, int dir) {
+    FLASHMEM void ConfigEncoderAction(int h, int dir) {
         if (!isEditing && !preset_cursor) {
           if (h == 0) { // change pages
             config_page += dir;
@@ -1365,7 +1365,7 @@ private:
             break;
         }
     }
-    void ConfigButtonPush(int h) {
+    FLASHMEM void ConfigButtonPush(int h) {
       static uint8_t old_bank_num = 0xff;
         if (preset_cursor) {
             // left enc toggles bank select
@@ -1515,7 +1515,7 @@ private:
         }
     }
 
-    void DrawInputMappings() const {
+    FLASHMEM void DrawInputMappings() const {
         gfxHeader("<  Input Mapping    >");
         gfxIcon(25, 13, TR_ICON); gfxIcon(89, 13, TR_ICON);
         gfxIcon(25, 26, CV_ICON); gfxIcon(89, 26, CV_ICON);
@@ -1545,7 +1545,7 @@ private:
 
         gfxDisplayInputMapEditor();
     }
-    void DrawQuantizerConfig() const {
+    FLASHMEM void DrawQuantizerConfig() const {
         gfxHeader("<  Quantizer Setup  >");
 
         for (int ch=0; ch<4; ++ch) {
@@ -1594,7 +1594,7 @@ private:
         }
     }
 
-    void DrawConfigMenu() const {
+    FLASHMEM void DrawConfigMenu() const {
         // --- Config Selection
         gfxHeader("< General Settings  >");
         const int NUM_ROWS = TRIGMAP1 - TRIG_LENGTH; // lol weird
@@ -1641,7 +1641,7 @@ private:
       int idx = HS::get_applet_index_by_id( Unpack(data, PackLocation{h*8, 8}) );
       return HS::get_applet_name(idx);
     }
-    void DrawPresetSelector() const {
+    FLASHMEM void DrawPresetSelector() const {
         const char * const hdrtxt[] = { "DEL!", "Load", "Save", "???" };
         gfxHeader(hdrtxt[config_cursor]);
         if (config_cursor == 1)
@@ -1691,7 +1691,7 @@ private:
 ////////////////////////////////////////////////////////////////////////////////
 
 // App stubs
-void AppQuadrants::Init() {
+FLASHMEM void AppQuadrants::Init() {
     BaseStart();
 }
 

@@ -51,7 +51,7 @@ public:
     stereo = 1; // stereo for top slot
   }
 
-  void Init() {
+  FLASHMEM void Init() {
     for (size_t slot = 0; slot < Slots; slot++) {
       if (IsStereo(slot)) {
         get_selected_stereo_applet(slot).SetChannels(STEREO);
@@ -69,7 +69,7 @@ public:
     peak_conns[1][0].connect(OC::AudioIO::InputStream(), 1, peaks[1][0], 0);
   }
 
-  void ReInit() {
+  FLASHMEM void ReInit() {
     stereo |= 1;
     for (size_t slot = 0; slot < Slots; slot++) {
       // reset to defaults here
@@ -111,7 +111,7 @@ public:
     }
   }
 
-  void OnMIDIMessage(const HS::MIDIMessage &msg) {
+  FLASHMEM void OnMIDIMessage(const HS::MIDIMessage &msg) {
     for (size_t i = 0; i < Slots; i++) {
       if (IsStereo(i)) {
         get_selected_stereo_applet(i).OnMIDIMessage(msg);
@@ -122,7 +122,7 @@ public:
     }
   }
 
-  void mainloop() {
+  FLASHMEM void mainloop() {
     for (size_t slot = 0; slot < Slots; slot++) {
       if (IsStereo(slot)) {
         get_selected_stereo_applet(slot).mainloop();
@@ -133,7 +133,7 @@ public:
     }
   }
 
-  void View() {
+  FLASHMEM void View() {
     gfxDottedLine(0, 0, 127, 0);
 
     const bool forcemenu = (state[0] != EDIT_APPLET && state[1] != EDIT_APPLET)
@@ -215,7 +215,7 @@ public:
     return false;
   }
 
-  void SwapMonoStereo(int c) {
+  FLASHMEM void SwapMonoStereo(int c) {
     if (IsStereo(c)) {
       get_selected_stereo_applet(c).SetChannels(STEREO);
       get_selected_stereo_applet(c).BaseStart(HEM_SIDE(LEFT_HEMISPHERE + AUDIO_SLOT_L));
@@ -237,7 +237,7 @@ public:
     }
   }
 
-  void HandleEncoderButtonEvent(const UI::Event& event) {
+  FLASHMEM void HandleEncoderButtonEvent(const UI::Event& event) {
     if ((event.type == UI::EVENT_BUTTON_DOWN) &&
         event.mask == (OC::CONTROL_BUTTON_L | OC::CONTROL_BUTTON_R)) {
       if (cursor[0] == cursor[1]) {
@@ -255,7 +255,7 @@ public:
     }
   }
 
-  void HandleEncoderPress(HEM_SIDE side) {
+  FLASHMEM void HandleEncoderPress(HEM_SIDE side) {
     int c = cursor[side];
     switch (state[side]) {
       case MOVE_CURSOR:
@@ -305,20 +305,20 @@ public:
     if (slot > 0) ConnectSlotToNext(side, slot - 1);
   }
 
-  void ForwardEncoderMove(HEM_SIDE side, size_t slot, int dir) {
+  FLASHMEM void ForwardEncoderMove(HEM_SIDE side, size_t slot, int dir) {
     auto& app = IsStereo(slot) ? get_selected_stereo_applet(slot)
                                : get_selected_mono_applet(side, slot);
     app.OnEncoderMove(dir);
   }
 
-  void HandleEncoderEvent(const UI::Event& event) {
+  FLASHMEM void HandleEncoderEvent(const UI::Event& event) {
     if (event.control == OC::CONTROL_ENCODER_L)
       HandleEncoderEvent(LEFT_HEMISPHERE, event.value);
     if (event.control == OC::CONTROL_ENCODER_R)
       HandleEncoderEvent(RIGHT_HEMISPHERE, event.value);
   }
 
-  void HandleEncoderEvent(HEM_SIDE side, int dir) {
+  FLASHMEM void HandleEncoderEvent(HEM_SIDE side, int dir) {
     int& c = cursor[side];
     switch (state[side]) {
       case MOVE_CURSOR:
@@ -402,7 +402,7 @@ public:
     return lpf_peak_db[side][slot];
   }
 
-  void LoadPreset(int id) {
+  FLASHMEM void LoadPreset(int id) {
     // preset id is upper 5 bits - 32 presets per bank
     uint16_t preset_key = id << 11;
 
@@ -460,7 +460,7 @@ public:
     }
   }
 
-  void SavePreset(int id) {
+  FLASHMEM void SavePreset(int id) {
     //PhzConfig::clear_config();
     // We assume the config file is already loaded somewhere else,
     // we're just injecting our keys into it.
@@ -500,7 +500,7 @@ public:
     }
   }
 
-  void LoadAppletData(uint16_t key, HemisphereAudioApplet& applet, size_t slot) {
+  FLASHMEM void LoadAppletData(uint16_t key, HemisphereAudioApplet& applet, size_t slot) {
     array<uint64_t, APPLET_CONFIG_SIZE> data;
     for (uint_fast8_t i = 0; i < APPLET_CONFIG_SIZE; ++i) {
       if (PhzConfig::getValue(key + i, data[i])) {
@@ -515,7 +515,7 @@ public:
     applet.OnDataReceive(data);
   }
 
-  void SaveAppletData(uint16_t key, HemisphereAudioApplet& applet, size_t slot) {
+  FLASHMEM void SaveAppletData(uint16_t key, HemisphereAudioApplet& applet, size_t slot) {
     array<uint64_t, APPLET_CONFIG_SIZE> data = {0};
     applet.SetSlot(slot);
     applet.OnDataRequest(data);
@@ -657,7 +657,7 @@ private:
     }
   }
 
-  void print_applet_line(int slot) {
+  FLASHMEM void print_applet_line(int slot) {
     int y = 15 + 10 * slot;
     if (IsStereo(slot)) {
       // TODO: grab from constexpr list of names instead of instantiating the applet
@@ -692,7 +692,7 @@ private:
     }
     return static_cast<int>((db + 48.0f) / 48.0f * 64);
   }
-  void draw_peak(HEM_SIDE side, int slot, int y = -1) {
+  FLASHMEM void draw_peak(HEM_SIDE side, int slot, int y = -1) {
     int w = peak_width(side, slot);
     if (y < 0) y = slot * 10 + 13;
     gfxInvert(side ? 64 : 64 - w, y, w, 1);
