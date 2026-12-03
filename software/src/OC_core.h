@@ -10,6 +10,10 @@
 #include "util/util_debugpins.h"
 #include "src/drivers/display.h"
 
+// workaround for LTO
+#undef FLASHMEM
+#define FLASHMEM __attribute__((section(".flashmem"), externally_visible))
+
 enum Task : uint16_t {
   PROCESS_IOFRAME,
 };
