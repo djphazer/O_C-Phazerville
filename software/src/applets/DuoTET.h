@@ -40,10 +40,6 @@
 class DuoTET : public HemisphereApplet {
   APPLET_INTERFACE_LITE("DuoTET", PhzIcons::scaleDuet);
 
-    static int cmpfunc(const void * a, const void * b) {
-        return ( *(int16_t*)a - *(int16_t*)b );
-    }
-
     static int wrap(int val, const int max) {
         while(val >= max) val -= max;
         while(val < 0) val += max;
