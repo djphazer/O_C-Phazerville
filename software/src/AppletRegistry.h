@@ -82,9 +82,11 @@ struct Registry {
     }
 
     const char* getName(int index) const {
+      if (index < 0 || index > (int)Size) return "?!?";
       return getNames()[index];
     }
     const uint8_t* getIcon(int index) const {
+      if (index < 0 || index > (int)Size) return ZAP_ICON;
       return getIcons()[index];
     }
 
