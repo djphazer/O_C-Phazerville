@@ -1,6 +1,11 @@
 #pragma once
 
 #include "../HemisphereApplet.h"
+#include "tiny_dsp.h"
+
+static int cmpfunc(const void * a, const void * b) {
+  return ( *(int16_t*)a - *(int16_t*)b );
+}
 
 using namespace HS;
 
@@ -11,6 +16,8 @@ using namespace HS;
 
 #define applet_icon applet_icon() const final { return applet_icon_(); } \
   static constexpr const uint8_t* applet_icon_
+
+#define void __attribute__((section(".flashmem"), externally_visible)) void
 
 #include "ADSREG.h"
 #include "ADEG.h"
@@ -131,6 +138,7 @@ using namespace HS;
 
 #undef applet_name
 #undef applet_icon
+#undef void
 
 #include "../AppletRegistry.h"
 
