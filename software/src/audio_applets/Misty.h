@@ -281,6 +281,11 @@ private:
 
     bool manual_freeze_ = false;  // latched by AuxButton
 
+    // Declared before the DSP objects on purpose: the audio library updates
+    // objects in construction order, so a stream built before its source
+    // receives that source's audio one block late (+2.7 ms at 128 samples).
+    AudioPassthrough<Channels> input_stream;
+
     // Per-channel DSP struct.
     struct Channel {
         static constexpr uint8_t DRY_CH = 0;
@@ -308,6 +313,5 @@ private:
         void Stop() { grain_stream.Release(); }
     } channels[Channels];
 
-    AudioPassthrough<Channels> input_stream;
     AudioPassthrough<Channels> output_stream;
 };
