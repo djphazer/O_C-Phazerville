@@ -202,8 +202,12 @@ protected:
 private:
   AudioPassthrough<Channels> passthru;
   std::array<InterpolatingStream<>, 2> attenuations;
-  std::array<AudioVCA, 2> vcas;
+  // srcmix (jack / USB select) feeds vcas, so it must be declared first: the
+  // audio library updates objects in construction order, and a VCA built
+  // before its source gets the input one block late (+2.7 ms at 128 samples)
+  // on every chain that starts with this applet.
   AudioMixer<2> srcmix[2];
+  std::array<AudioVCA, 2> vcas;
   AudioMixer<3> mixer[Channels];
   AudioPassthrough<Channels> output;
   AudioAnalyzePeak peakmeter[2];

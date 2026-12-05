@@ -302,6 +302,11 @@ private:
     DigitalInputMap strike_input;
     bool prev_strike_gate_ = false;
 
+    // Declared before the DSP objects on purpose: the audio library updates
+    // objects in construction order, so a stream built before its source
+    // receives that source's audio one block late (+2.7 ms at 128 samples).
+    AudioPassthrough<Channels> input_stream;
+
     // Per-channel DSP struct
     struct ResonatorChannel {
         static const uint8_t DRY_CH = 0;
@@ -322,7 +327,6 @@ private:
         void Stop() { resonator.Release(); }
     } channels[Channels];
 
-    AudioPassthrough<Channels> input_stream;
     AudioPassthrough<Channels> output_stream;
 };
 

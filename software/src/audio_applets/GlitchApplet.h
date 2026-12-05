@@ -354,6 +354,11 @@ private:
     uint32_t clock_count     = 0;
     float    clock_base_secs = 0.5f; // 120 BPM default until first clock tick
 
+    // Declared before the DSP objects on purpose: the audio library updates
+    // objects in construction order, so a stream built before its source
+    // receives that source's audio one block late (+2.7 ms at 128 samples).
+    AudioPassthrough<Channels> input_stream;
+
     // Per-channel DSP struct (mirrors DelayChannel pattern).
     struct GlitchChannel {
         static const uint8_t DRY_CH = 0;
@@ -381,7 +386,6 @@ private:
         void Stop() { glitch_stream.Release(); }
     } channels[Channels];
 
-    AudioPassthrough<Channels> input_stream;
     AudioPassthrough<Channels> output_stream;
 };
 
