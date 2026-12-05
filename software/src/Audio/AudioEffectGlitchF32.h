@@ -9,10 +9,19 @@
 // Bit=0 it is a true bypass and full float precision passes through.
 
 #include "AudioBuffer.h"
-#include "AudioEffectGlitch.h" // for the GlitchBuffer<T> template
 #include "../dsputils.h"
 #include "../extern/f32/AudioStream_F32.h"
 #include <Audio.h>
+
+// Thin subclass of ExtAudioBuffer that exposes write position and raw buffer
+// access needed by AudioEffectGlitch for slice-based read pointer arithmetic.
+template <typename T = int16_t>
+class GlitchBuffer : public ExtAudioBuffer<T> {
+public:
+    using ExtAudioBuffer<T>::ExtAudioBuffer;
+    size_t GetWriteIx() const { return this->write_ix; }
+    T ReadAt(size_t idx)  const { return this->buffer[idx]; }
+};
 
 class AudioEffectGlitchF32 : public AudioStream_F32 {
 public:

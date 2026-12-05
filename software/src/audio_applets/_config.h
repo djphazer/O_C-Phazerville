@@ -9,7 +9,6 @@
 #include "../Audio/AudioMixer.h"
 #include "../Audio/AudioPassthrough.h"
 #include "../Audio/AudioVCA.h"
-#include "../Audio/InterpolatingStream.h"
 
 // hacks to effectively rewrite part of the applet boilerplate,
 // making names and icons static

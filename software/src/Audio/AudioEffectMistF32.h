@@ -17,11 +17,22 @@
 // when present): same sample counts, 4 bytes/sample instead of 2.
 
 #include "AudioBuffer.h"
-#include "AudioEffectMist.h" // MistCircBuffer<T> template + shared Hann LUT
+#include "../HSUtils.h"
 #include "../dsputils.h"
 #include "../src/extern/stmlib_utils_random.h"
 #include "../extern/f32/AudioStream_F32.h"
 #include <Audio.h>
+
+// Thin subclass of ExtAudioBuffer exposing write position and raw buffer
+// access needed by AudioEffectMist for absolute-position grain reads.
+template <typename T = float>
+class MistCircBuffer : public ExtAudioBuffer<T> {
+public:
+    using ExtAudioBuffer<T>::ExtAudioBuffer;
+    size_t GetWriteIx() const { return this->write_ix; }
+    T*     RawBuffer()  const { return this->buffer; }
+    bool   IsReady()    const { return this->buffer != nullptr; }
+};
 
 class AudioEffectMistF32 : public AudioStream_F32 {
 public:
@@ -162,7 +173,7 @@ public:
                 // ── Window ────────────────────────────────────────────────────
                 float tri = (t < 0.5f) ? (2.0f * t) : (2.0f - 2.0f * t);
                 uint8_t lut_idx = (uint8_t)(t * 255.0f + 0.5f);
-                float hann = (float)AudioEffectMist::hann_lut_[lut_idx] * (1.0f / 32767.0f);
+                float hann = (float)HS::hann_lut[lut_idx] * (1.0f / 32767.0f);
                 float w = tri + g.tex_lo * (1.0f - tri) + g.tex_hi * (hann - tri);
                 t += t_step;
 

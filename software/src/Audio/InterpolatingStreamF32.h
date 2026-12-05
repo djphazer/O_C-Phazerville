@@ -10,7 +10,12 @@
 #include "../dsputils.h"
 #include <Arduino.h>
 #include "../extern/f32/AudioStream_F32.h"
-#include "InterpolatingStream.h" // InterpolationMethod
+
+enum InterpolationMethod {
+  INTERPOLATION_ZOH,
+  INTERPOLATION_LINEAR,
+  INTERPOLATION_HERMITE
+};
 
 template <size_t BufferSize = AUDIO_BLOCK_SAMPLES>
 class InterpolatingStreamF32 : public AudioStream_F32 {

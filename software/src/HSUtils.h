@@ -285,6 +285,7 @@ namespace HS {
   util::TuringShiftRegister& GetTM(int index);
   QuantEngine& GetQEngine(int index);
 
+  extern const int16_t hann_lut[256];
   extern const uint16_t kStageTicks[256]; // for AD and ADSR
   // shape LUTs
   extern const uint16_t kShapeExponential[256];
