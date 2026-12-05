@@ -4,7 +4,9 @@
 // crossfade/stretch modulated delay, but the buffer and the feedback path stay
 // float32 between blocks, so recirculating audio never truncates to int16.
 
+#include <new>   // std::nothrow
 #include "AudioBuffer.h"
+#include "XfadeTable.h"
 #include "AudioParam.h"
 #include "../dsputils.h"
 #include "../util/util_macros.h"
@@ -35,20 +37,18 @@ public:
 
   void Acquire() {
     buffer.Acquire();
-    // TODO xfade lut should be static
-    xfade_in_scalars = new float[CrossfadeSamples];
-    xfade_out_scalars = new float[CrossfadeSamples];
-    float n = static_cast<float>(CrossfadeSamples - 1);
-    for (size_t i = 0; i < CrossfadeSamples; i++) {
-      EqualPowerFade(xfade_out_scalars[i], xfade_in_scalars[i], i / n);
-    }
+    // The crossfade tables are constexpr (XfadeTable.h): nothing to allocate,
+    // so there is no failure path left here. They used to be two `new float[]`
+    // per instance, 16 KB of RAM2 each; two of those faulted the module on the
+    // bench when the Sampler held the rest of the heap (2026-09-18).
+    //
+    // Failing to get the buffer is not fatal to the instrument: IsReady() is
+    // false and update() early-returns. With no PSRAM chip, extmem_calloc falls
+    // back to calloc (RAM2), so the buffer is the reduced size if the heap can
+    // supply it, and absent only when it cannot.
   }
 
   void Release() {
-    delete[] xfade_in_scalars;
-    delete[] xfade_out_scalars;
-    xfade_in_scalars = nullptr;
-    xfade_out_scalars = nullptr;
     buffer.Release();
   }
 
@@ -76,6 +76,16 @@ public:
 
   void taps(size_t num) {
     taps_ = num;
+  }
+
+  // Did Acquire() actually get the buffer? It comes from extmem_calloc, which
+  // falls back to calloc in RAM2 when no PSRAM is fitted (core extmem.c), so
+  // this is false only when neither pool could supply it; then update() below
+  // produces nothing at all. update()'s own
+  // `!buffer.IsReady()` guard keeps that from crashing; this lets an applet
+  // or an app SAY so instead of going quietly silent.
+  bool BufferReady() const {
+    return buffer.IsReady();
   }
 
   void feedback(size_t tap, float fb) {
@@ -143,8 +153,8 @@ private:
   };
 
   audio_block_f32_t* input_queue_array[1];
-  float* xfade_in_scalars = nullptr;
-  float* xfade_out_scalars = nullptr;
+  const float* xfade_in_scalars = XfadeLut::kTable<CrossfadeSamples>.in.data();
+  const float* xfade_out_scalars = XfadeLut::kTable<CrossfadeSamples>.out.data();
   std::array<CrossfadeTarget, Taps> target_delay;
   std::array<OnePole<Interpolated>, Taps> delay_secs;
   std::array<Interpolated, Taps> fb;

@@ -3,6 +3,14 @@
 
 #include "AudioStream_F32.h"
 
+// The Teensy core has no CMSIS __get_PRIMASK(); this is the core's own idiom (EventResponder.h).
+// Non-zero = interrupts were already masked.
+static inline uint32_t read_primask() {
+  uint32_t primask;
+  __asm__ volatile("mrs %0, primask\n" : "=r"(primask)::);
+  return primask;
+}
+
 audio_block_f32_t * AudioStream_F32::f32_memory_pool;
 uint32_t AudioStream_F32::f32_memory_pool_available_mask[6];
 
@@ -74,14 +82,11 @@ audio_block_f32_t * AudioStream_F32::allocate_f32(void)
   p = f32_memory_pool_available_mask;
 
 
-/*
-  if(millis() > 1200) {
-       Serial.print("AudioStream_F32 ");
-       Serial.println((uint32_t)*p, BIN);  // Just first of 6
-     }
- */
-
-
+  // PRIMASK save/restore, not a bare __enable_irq(): a caller inside its
+  // own critical section (a masked flash write, an ISR) must not have it
+  // silently ended here. src/Audio/USB_F32.cpp names the bare form as the
+  // enabler of a real crash.
+  const uint32_t primask = read_primask();
   __disable_irq();
   do {
     avail = *p; if (avail) break;
@@ -90,15 +95,14 @@ audio_block_f32_t * AudioStream_F32::allocate_f32(void)
     p++; avail = *p; if (avail) break;
     p++; avail = *p; if (avail) break;
     p++; avail = *p; if (avail) break;
-    __enable_irq();
-    // Serial.println("alloc_f32:null");
+    if (!primask) __enable_irq();
     return NULL;
   } while (0);
   n = __builtin_clz(avail);
   *p = avail & ~(0x80000000 >> n);
   used = f32_memory_used + 1;
   f32_memory_used = used;
-  __enable_irq();
+  if (!primask) __enable_irq();
   index = p - f32_memory_pool_available_mask;
   block = f32_memory_pool + ((index << 5) + (31 - n));
   block->ref_count = 1;
@@ -116,15 +120,15 @@ void AudioStream_F32::release(audio_block_f32_t *block)
   uint32_t mask = (0x80000000 >> (31 - (block->memory_pool_index & 0x1F)));
   uint32_t index = block->memory_pool_index >> 5;
 
+  const uint32_t primask = read_primask();
   __disable_irq();
   if (block->ref_count > 1) {
     block->ref_count--;
   } else {
-//Serial.print("release_f32:"); Serial.println((uint32_t)block, HEX);
     f32_memory_pool_available_mask[index] |= mask;
     f32_memory_used--;
   }
-  __enable_irq();
+  if (!primask) __enable_irq();
 }
 
 // Transmit an audio data block
@@ -195,7 +199,14 @@ void AudioConnection_F32::connect(void) {
     while (p->next_dest) p = p->next_dest;
     p->next_dest = this;
   }
+  // Mirrors the stock int16 AudioConnection::connect() (framework-arduinoteensy
+  // cores/teensy4/AudioStream.cpp): track how many connections currently
+  // reference each endpoint, not just whether one ever existed, so
+  // disconnect() below can tell whether `active` should actually drop back
+  // to false again.
+  src->numConnections++;
   src->active = true;
+  dst->numConnections++;
   dst->active = true;
   isConnected = true;
   __enable_irq();
@@ -233,6 +244,19 @@ void AudioConnection_F32::disconnect(void) {
     AudioStream_F32::release(dst->inputQueue_f32[dest_index]);
     dst->inputQueue_f32[dest_index] = NULL;
   }
+  // Xenomorphicle fix: the stock int16 AudioConnection::disconnect() this
+  // codebase's framework already widens (see connect()'s comment above)
+  // clears `active` once an endpoint's last connection is gone; this F32
+  // sibling never did, so an AudioStream_F32 that Acquire()/Release()s a
+  // resource around its active lifetime (AudioTweightyF32 is the first)
+  // kept getting update() called by the audio ISR after a logical "stop" --
+  // `active` had latched true permanently on first connect. Guard against
+  // underflow: numConnections is a uint8_t and connect()/disconnect() should
+  // always balance, but never let a mismatched pair wrap it negative.
+  if (src->numConnections > 0) src->numConnections--;
+  if (src->numConnections == 0) src->active = false;
+  if (dst->numConnections > 0) dst->numConnections--;
+  if (dst->numConnections == 0) dst->active = false;
   isConnected = false;
   __enable_irq();
 }
