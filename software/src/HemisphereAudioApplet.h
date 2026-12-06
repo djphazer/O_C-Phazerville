@@ -175,14 +175,15 @@ public:
 // Extra channels won't be processed if not connected with PatchCable's
 class HemisphereAudioAppletF32 : public HemisphereAudioApplet {
 private:
-  // Objects update in construction order; output_stream is built on first use
-  // (after the applet's DSP) so it doesn't receive a block late.
+  // Objects update in construction order; the output stream and adapter are built
+  // on first use (after the applet's DSP) so they don't receive a block late.
   AudioPassthroughF32<STEREO> input_stream;
   alignas(AudioPassthroughF32<STEREO>) uint8_t output_storage[sizeof(AudioPassthroughF32<STEREO>)];
   AudioPassthroughF32<STEREO>* output_stream = nullptr;
 
   // todo: get rid of converters when everything is refactored
-  AudioConvertI16toF32Multi<STEREO> output_adapter;
+  alignas(AudioConvertI16toF32Multi<STEREO>) uint8_t adapter_storage[sizeof(AudioConvertI16toF32Multi<STEREO>)];
+  AudioConvertI16toF32Multi<STEREO>* output_adapter = nullptr;
   AudioConvertF32toI16Multi<STEREO> input_adapter;
   // applets are responsible for connecting F32 streams to converters
 
@@ -191,7 +192,8 @@ public:
     return input_adapter;
   }
   AudioStream_F32& OutputStream() {
-    return output_adapter;
+    if (!output_adapter) output_adapter = new (adapter_storage) AudioConvertI16toF32Multi<STEREO>();
+    return *output_adapter;
   }
   AudioStream_F32& InputF32() {
     return input_stream;
