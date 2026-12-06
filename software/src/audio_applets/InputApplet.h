@@ -209,9 +209,11 @@ private:
 #ifdef AUDIO_INTERFACE
   AudioConvertI16toF32Multi<2> usb_conv;
 #endif
+  // Declared before vcas, which it feeds: objects update in construction order
+  // (otherwise +1 block of latency).
+  AudioMixerF32<2> srcmix[2];
   std::array<InterpolatingStreamF32<>, 2> attenuations;
   std::array<AudioVCA_F32, 2> vcas;
-  AudioMixerF32<2> srcmix[2];
   AudioMixerF32<3> mixer[STEREO];
   AudioAnalyzePeakF32 peakmeter[2];
 
