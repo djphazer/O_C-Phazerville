@@ -21,17 +21,16 @@
 // ============================================================================
 
 #include <Arduino.h>
-#include <AudioStream.h>
+#include "AudioStream_F32.h"
 #include <arm_math.h>
 #include <algorithm>
 #include <cmath>
 
-// TODO: convert to F32
-class AudioEffectBrickwallLimiter : public AudioStream {
+class AudioEffectBrickwallLimiter : public AudioStream_F32 {
 public:
     static constexpr int LOOKAHEAD_SAMPLES = 64;
 
-    AudioEffectBrickwallLimiter() : AudioStream(2, inputQueueArray) {
+    AudioEffectBrickwallLimiter() : AudioStream_F32(2, inputQueueArray) {
         setCeiling(-0.5f);
         setDrive(0.0f);
         setRelease(50.0f);
@@ -103,16 +102,22 @@ public:
     }
 
     virtual void update(void) override {
-        audio_block_t *blockL = receiveWritable(0);
-        audio_block_t *blockR = receiveWritable(1);
+        audio_block_f32_t *blockL = receiveWritable_f32(0);
+        audio_block_f32_t *blockR = receiveWritable_f32(1);
 
         if (!blockL && !blockR) return;
 
         if (bypassed) {
-            if (blockL) { transmit(blockL, 0); release(blockL); }
-            if (blockR) { transmit(blockR, 1); release(blockR); }
-            smoothed_gr_db = 0.0f;
-            return;
+          if (blockL) {
+            AudioStream_F32::transmit(blockL, 0);
+            AudioStream_F32::release(blockL);
+          }
+          if (blockR) {
+            AudioStream_F32::transmit(blockR, 1);
+            AudioStream_F32::release(blockR);
+          }
+          smoothed_gr_db = 0.0f;
+          return;
         }
 
         const float sr = (float)AUDIO_SAMPLE_RATE_EXACT;
@@ -123,8 +128,8 @@ public:
         float block_max_gr_db = 0.0f;
 
         for (int i = 0; i < AUDIO_BLOCK_SAMPLES; ++i) {
-            float inL = blockL ? ((float)blockL->data[i] * (1.0f / 32768.0f)) : 0.0f;
-            float inR = blockR ? ((float)blockR->data[i] * (1.0f / 32768.0f)) : 0.0f;
+            float inL = blockL ? blockL->data[i] : 0.0f;
+            float inR = blockR ? blockR->data[i] : 0.0f;
 
             // 1. Apply Input Drive
             inL *= drive_linear;
@@ -208,13 +213,9 @@ public:
             outL = constrain(outL, -ceiling_linear, ceiling_linear);
             if (blockR) outR = constrain(outR, -ceiling_linear, ceiling_linear);
 
-            // 11. Write back saturated 16-bit PCM
-            if (blockL) {
-                blockL->data[i] = (int16_t)__SSAT((int32_t)(outL * 32767.0f), 16);
-            }
-            if (blockR) {
-                blockR->data[i] = (int16_t)__SSAT((int32_t)(outR * 32767.0f), 16);
-            }
+            // 11. Write back float32 outputs
+            if (blockL) { blockL->data[i] = outL; }
+            if (blockR) { blockR->data[i] = outR; }
 
             // Track gain reduction for UI
             if (current_gain < 0.999f) {
@@ -230,12 +231,18 @@ public:
         if (smoothed_gr_db > peak_gr_db) peak_gr_db = smoothed_gr_db;
         else peak_gr_db = peak_gr_db * 0.95f; // peak hold slow decay
 
-        if (blockL) { transmit(blockL, 0); release(blockL); }
-        if (blockR) { transmit(blockR, 1); release(blockR); }
+        if (blockL) {
+          AudioStream_F32::transmit(blockL, 0);
+          AudioStream_F32::release(blockL);
+        }
+        if (blockR) {
+          AudioStream_F32::transmit(blockR, 1);
+          AudioStream_F32::release(blockR);
+        }
     }
 
 private:
-    audio_block_t *inputQueueArray[2];
+    audio_block_f32_t *inputQueueArray[2];
 
     float delay_L[LOOKAHEAD_SAMPLES];
     float delay_R[LOOKAHEAD_SAMPLES];

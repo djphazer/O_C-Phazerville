@@ -5,9 +5,8 @@
 // (Phazerville ORN8 / Teensy Audio)
 // ============================================================================
 //
-// Dual-Mode Architecture:
-//    MONO   -> Single hemisphere: Audio In -> Audio Out (Out 1), GR CV (Out 2)
-//    STEREO -> Dual hemisphere: Audio L/R In -> Audio L/R Out (Linked Stereo)
+// Mono or Stereo compatible.
+// Gain Reduction CV comes out of virtual output 2 (which is either #N or #P)
 //
 // Features:
 //   - Lookahead Peak Limiting (64 samples / ~1.33 ms lookahead)
@@ -50,10 +49,8 @@ public:
         UpdateLimiterParams();
 
         for (int ch = 0; ch < Channels(); ch++) {
-            PatchCableF32(InputF32(), ch, InputStream(), ch); // converter
-            PatchCable(InputStream(), ch, limiter, ch);
-            PatchCable(limiter, ch, OutputStream(), ch);
-            PatchCableF32(OutputStream(), ch, OutputF32(), ch); // converter
+          PatchCableF32(InputF32(), ch, limiter, ch);
+          PatchCableF32(limiter, ch, OutputF32(), ch);
         }
         alloc_ok = true;
     }
@@ -88,13 +85,11 @@ public:
         limiter.setKnee(knee_idx == 1 ? 0.5f : (knee_idx == 2 ? 1.0f : 0.0f));
         limiter.setBypass(bypassed);
 
-        // In MONO mode, output Gain Reduction CV on Out 2 (0..5V)
-        if (Channels() == MONO) {
-            float gr = limiter.getGainReductionDb();
-            // Scale 0..18 dB GR to 0..HEMISPHERE_MAX_CV
-            int cv_val = Proportion((int)(gr * 10.0f), 180, HEMISPHERE_MAX_CV);
-            Out(1, constrain(cv_val, 0, HEMISPHERE_MAX_CV));
-        }
+        // Output Gain Reduction CV - comes out of virtual outputs #N or #P
+        int gr = limiter.getGainReductionDb() * 10;
+        // Scale 0..18 dB GR to 0..HEMISPHERE_MAX_CV
+        int cv_val = Proportion(gr, 180, HEMISPHERE_MAX_CV);
+        Out(1, cv_val);
     }
 
     void View() final;
@@ -104,100 +99,91 @@ public:
             return;
         }
 
-        // Header override
-        if (bypassed) {
-            gfxHeader("*BYPASS*");
-        }
-
-        float gr = limiter.getGainReductionDb();
-        float peak_gr = limiter.getPeakGainReductionDb();
-
-        // Limiting activity indicator dot in header (x = 55, y = 2)
-        if (gr > 0.3f && !bypassed) {
-            gfxPixel(55, 2);
-            gfxPixel(56, 2);
-            gfxPixel(55, 3);
-            gfxPixel(56, 3);
-        }
+        int gr = limiter.getGainReductionDb() * 10;
+        int peak_gr = limiter.getPeakGainReductionDb() * 10;
 
         // ── Row 1: Gain Reduction (GR) Meter (y = 13..21) ────────────────────
-        gfxPrint(1, 13, "GR:");
-        gfxPos(19, 13);
         if (bypassed) {
-            graphics.print("  OFF");
-        } else if (gr < 0.1f) {
-            graphics.print(" 0.0dB");
+          gfxPrint(9, 13, "*BYPASS*");
         } else {
-            graphics.printf("-%2.1fdB", gr);
+          gfxPrint(1, 13, "GR:");
+          if (gr > 3) { gfxInvert(1, 13, 12, 8); }
+          if (gr < 1) {
+            gfxPrint("  0.0dB");
+          } else {
+            graphics.printf("-%2d.%1ddB", gr / 10, gr % 10);
+          }
         }
 
         // Horizontal Gain Reduction Bar (fills Right-to-Left, 0 to 18 dB)
         gfxFrame(1, 21, 62, 3);
-        if (!bypassed && gr > 0.1f) {
-            int bar_len = constrain((int)((gr * 60.0f) / 18.0f), 1, 60);
+        if (!bypassed && gr > 1) {
+            int bar_len = constrain(gr * 6 / 18, 1, 60);
             // Draw filled bar from right edge (x = 61) towards left
             int start_x = 61 - bar_len;
-            graphics.drawHLine(start_x, 22, bar_len);
+            gfxLine(start_x, 22, 61, 22);
 
             // Peak tick
-            if (peak_gr > 0.2f) {
-                int peak_x = 61 - constrain((int)((peak_gr * 60.0f) / 18.0f), 1, 60);
+            if (peak_gr > 2) {
+                int peak_x = 61 - constrain(peak_gr * 6 / 18, 1, 60);
                 gfxPixel(peak_x, 20);
             }
         }
 
-        // ── Row 2: Ceiling (y = 26) ──────────────────────────────────────────
-        gfxPrint(1, 26, "Clg");
-        gfxStartCursor(21, 26);
-        float c = limiter_ceiling_values[ceiling_idx];
-        if (c == 0.0f) graphics.print(" 0.0");
-        else graphics.printf("%4.1f", c);
+        // ── Row 2: Ceiling
+        gfxPrint(1, 25, "Thr");
+        gfxStartCursor(21, 25);
+        {
+          int c = -limiter_ceiling_values[ceiling_idx] * 10;
+          if (!c) graphics.print(" 0.0");
+          else graphics.printf("-%2d.%1d", c / 10, c % 10);
+        }
         gfxEndCursor(cursor == CURSOR_CEILING);
 
-        gfxStartCursor(46, 26);
+        gfxStartCursor(46, 25);
         gfxPrint(ceil_cv);
         gfxEndCursor(cursor == CURSOR_CEIL_CV, false, ceil_cv.InputName());
-        gfxStartCursor(54, 26);
+        gfxStartCursor(54, 25);
         gfxPrint(ceil_cv2);
         gfxEndCursor(cursor == CURSOR_CEIL_CV2, false, ceil_cv2.InputName());
 
-        // ── Row 3: Drive / Pre-Gain (y = 36) ─────────────────────────────────
-        gfxPrint(1, 36, "Drv");
-        gfxStartCursor(21, 36);
+        // ── Row 3: Drive / Pre-Gain
+        gfxPrint(1, 35, "Drv");
+        gfxStartCursor(21, 35);
         if (drive_db >= 0) graphics.printf("+%2d", drive_db);
         else graphics.printf("%3d", drive_db);
         gfxEndCursor(cursor == CURSOR_DRIVE);
 
-        gfxStartCursor(46, 36);
+        gfxStartCursor(46, 35);
         gfxPrint(drive_cv);
         gfxEndCursor(cursor == CURSOR_DRIVE_CV, false, drive_cv.InputName());
-        gfxStartCursor(54, 36);
+        gfxStartCursor(54, 35);
         gfxPrint(drive_cv2);
         gfxEndCursor(cursor == CURSOR_DRIVE_CV2, false, drive_cv2.InputName());
 
-        // ── Row 4: Release Time (y = 46) ─────────────────────────────────────
-        gfxPrint(1, 46, "Rel");
-        gfxStartCursor(20, 46);
+        // ── Row 4: Release Time
+        gfxPrint(1, 45, "Rel");
+        gfxStartCursor(20, 45);
         graphics.print(limiter_release_names[release_idx]);
         gfxEndCursor(cursor == CURSOR_RELEASE);
 
-        gfxStartCursor(46, 46);
+        gfxStartCursor(46, 45);
         gfxPrint(rel_cv);
         gfxEndCursor(cursor == CURSOR_REL_CV, false, rel_cv.InputName());
-        gfxStartCursor(54, 46);
+        gfxStartCursor(54, 45);
         gfxPrint(rel_cv2);
         gfxEndCursor(cursor == CURSOR_REL_CV2, false, rel_cv2.InputName());
 
-        // ── Row 5: Knee Character & Bypass Button (y = 56) ───────────────────
-        gfxPrint(1, 56, "Kne:");
-        gfxStartCursor(23, 56);
+        // ── Row 5: Knee Character & Bypass Button
+        gfxPrint(1, 55, "Kne:");
+        gfxStartCursor(24, 55);
         graphics.print(limiter_knee_names[knee_idx]);
         gfxEndCursor(cursor == CURSOR_KNEE);
 
-        gfxStartCursor(47, 56);
-        if (bypassed) graphics.print("[BYP]");
-        else graphics.print("[ACT]");
+        gfxStartCursor(55, 55);
+        gfxPrintIcon(bypassed ? CHECK_OFF_ICON : CHECK_ON_ICON);
         gfxEndCursor(cursor == CURSOR_BYPASS);
+        if (cursor == CURSOR_BYPASS) gfxIcon(47, 55, RIGHT_BTN_ICON);
 
         gfxDisplayInputMapEditor();
     }
@@ -361,7 +347,6 @@ private:
     CVInputMap rel_cv;
     CVInputMap rel_cv2;
 
-    // TODO: convert to F32
     AudioEffectBrickwallLimiter limiter;
 
     void UpdateLimiterParams() {
