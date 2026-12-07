@@ -63,6 +63,7 @@
 // #define ENABLE_APP_ENIGMA
 // #define ENABLE_APP_MIDI
 // #define ENABLE_APP_PONG
+// #define ENABLE_APP_OCTOPUS
 // #define ENABLE_APP_PIQUED
 // #define ENABLE_APP_POLYLFO
 // #define ENABLE_APP_H1200
