@@ -159,21 +159,21 @@ public:
         output_mixer.gain(1, constrain(eff_noi * mix_gain * 0.01f, 0.f, 2.f));
     }
 
-    void View() override {
+    FLASHMEM void View() override {
         if (trigger_flash)
             gfxIcon(56, 2, ZAP_ICON);
 
         // Draw 6 visible rows from scroll_top (scroll_top is a row index)
-        for (int i = 0; i < 6; ++i) {
+        for (int i = 0; i < SHOW_ROWS; ++i) {
             int row = scroll_top + i;
             if (row >= NUM_ROWS) break;
-            DrawRow(row, 15 + i * 8);
+            DrawRow(row, 15 + i * ROW_HEIGHT);
         }
 
         // Scroll arrows
         if (scroll_top > 0)
             gfxIcon(57, 14, UP_ICON);
-        if (scroll_top + 6 < NUM_ROWS)
+        if (scroll_top + SHOW_ROWS < NUM_ROWS)
             gfxIcon(57, 56, DOWN_ICON);
 
         gfxDisplayInputMapEditor();
@@ -183,12 +183,8 @@ public:
         if (!EditMode()) {
             MoveCursor(cursor, direction, NUM_CURSORS - 1);
             // Scroll to keep active row visible
-            int row = cursorToRow(cursor);
-            if (row < scroll_top)
-                scroll_top = row;
-            else if (row >= scroll_top + 6)
-                scroll_top = row - 5;
-            scroll_top = constrain(scroll_top, 0, NUM_ROWS - 6);
+            scroll_top = cursorToRow(cursor) - 2;
+            CONSTRAIN(scroll_top, 0, NUM_ROWS - SHOW_ROWS);
             return;
         }
 
@@ -284,6 +280,8 @@ private:
     };
 
     static constexpr int NUM_ROWS = 11; // TRG, PRESET, + 9 param-pair rows
+    static constexpr int SHOW_ROWS = 6;
+    static constexpr int ROW_HEIGHT = 8;
 
     int8_t cursorToRow(int8_t c) const {
         if (c <= PRESET) return c;
@@ -389,7 +387,7 @@ private:
 
     // DrawRow renders a display row (by row index 0..NUM_ROWS-1).
     // Each param row shows value cursor then CV source cursor inline.
-    void DrawRow(int row, int y) {
+    FLASHMEM void DrawRow(int row, int y) const {
         switch (row) {
             case 0: // TRG
                 gfxPrint(1, y, "TRG:");

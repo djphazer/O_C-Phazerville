@@ -638,45 +638,68 @@ public:
         for (int v = 0; v < max_dots; ++v) {
             int vx = 38 + v * 3;
             if (v_mask & (1 << v)) {
-                graphics.setPixel(vx, 2);
-                graphics.setPixel(vx, 3);
+                gfxPixel(vx, 12);
+                gfxPixel(vx, 13);
             } else {
-                graphics.setPixel(vx, 3);
+                gfxPixel(vx, 13);
             }
         }
 
         // Header MIDI RX indicator dot
         if (millis() - last_midi_rx_tick < 300) {
-            graphics.setPixel(56, 2);
-            graphics.setPixel(56, 3);
+            gfxPixel(56, 12);
+            gfxPixel(56, 13);
         }
 
-        const bool pg2 = (cursor >= PAGE2_START);
+        // --- config ---
+        // Draw 6 visible rows from scroll_top (scroll_top is a row index)
+        int scroll_top = cursorToRow(cursor) - 2;
+        CONSTRAIN(scroll_top, 0, NUM_ROWS - SHOW_ROWS);
+        for (int i = 0; i < SHOW_ROWS; ++i) {
+            int row = scroll_top + i;
+            if (row >= NUM_ROWS) break;
+            DrawRow(row, 15 + i * ROW_HEIGHT);
+        }
 
-        if (!pg2) {
+        // Scroll arrows
+        if (scroll_top > 0)
+            gfxIcon(57, 14, UP_ICON);
+        if (scroll_top + SHOW_ROWS < NUM_ROWS)
+            gfxIcon(57, 56, DOWN_ICON);
+
+        gfxDisplayInputMapEditor();
+    }
+
+    void DrawRow(int row, int y) {
+      switch (row) {
             // ── Page 1: Timbre & Sound Parameters ───────────────────────────
-            // Row 1: Model
-            gfxPrint(1, 15, "M");
-            gfxStartCursor(9, 15);
+        case 0:
+          // Row 1: Model
+          gfxPrint(1, y, "M");
+          gfxStartCursor(9, y);
+          {
             int disp_shape = (cursor == CURSOR_MODEL && EditMode()) ? shape : eff_disp_shape;
             if (disp_shape >= 0 && disp_shape < NUM_BRAIDS_MODELS) {
-                gfxPrint(braids_model_names[disp_shape]);
+              gfxPrint(braids_model_names[disp_shape]);
             }
-            gfxEndCursor(cursor == CURSOR_MODEL);
+          }
+          gfxEndCursor(cursor == CURSOR_MODEL);
 
-            gfxStartCursor(46, 15);
-            gfxPrint(shape_cv);
-            gfxEndCursor(cursor == CURSOR_MODEL_CV, false, shape_cv.InputName());
-            gfxStartCursor(54, 15);
-            gfxPrint(shape_cv2);
-            gfxEndCursor(cursor == CURSOR_MODEL_CV2, false, shape_cv2.InputName());
+          gfxStartCursor(46, y);
+          gfxPrint(shape_cv);
+          gfxEndCursor(cursor == CURSOR_MODEL_CV, false, shape_cv.InputName());
+          gfxStartCursor(54, y);
+          gfxPrint(shape_cv2);
+          gfxEndCursor(cursor == CURSOR_MODEL_CV2, false, shape_cv2.InputName());
+          break;
 
+        case 1:
             // Row 2: Pitch
-            gfxStartCursor(1, 25);
+            gfxStartCursor(1, y);
             gfxPrintTuningIndicator(pitch);
             gfxEndCursor(cursor == CURSOR_PITCH_SEMI);
 
-            gfxStartCursor(11, 25);
+            gfxStartCursor(11, y);
             {
                 float freq = PitchToRatio(pitch) * C3;
                 int shiftedFreq = static_cast<int>(roundf(freq * 10));
@@ -687,98 +710,113 @@ public:
             }
             gfxEndCursor(cursor == CURSOR_PITCH_FINE);
 
-            gfxStartCursor(46, 25);
+            gfxStartCursor(46, y);
             gfxPrint(pitch_cv);
             gfxEndCursor(cursor == CURSOR_PITCH_CV, false, pitch_cv.InputName());
-            gfxStartCursor(54, 25);
+            gfxStartCursor(54, y);
             gfxPrint(pitch_cv2);
             gfxEndCursor(cursor == CURSOR_PITCH_CV2, false, pitch_cv2.InputName());
 
+            break;
+
+        case 2:
             // Row 3: Timbre
-            gfxPrint(1, 35, "Tmb");
-            gfxStartCursor(21, 35);
+            gfxPrint(1, y, "Tmb");
+            gfxStartCursor(21, y);
             graphics.printf("%3d%%", timbre);
             gfxEndCursor(cursor == CURSOR_TIMBRE);
 
-            gfxStartCursor(46, 35);
+            gfxStartCursor(46, y);
             gfxPrint(timbre_cv);
             gfxEndCursor(cursor == CURSOR_TIMBRE_CV, false, timbre_cv.InputName());
-            gfxStartCursor(54, 35);
+            gfxStartCursor(54, y);
             gfxPrint(timbre_cv2);
             gfxEndCursor(cursor == CURSOR_TIMBRE_CV2, false, timbre_cv2.InputName());
 
+            break;
+
+        case 3:
             // Row 4: Color
-            gfxPrint(1, 45, "Col");
-            gfxStartCursor(21, 45);
+            gfxPrint(1, y, "Col");
+            gfxStartCursor(21, y);
             graphics.printf("%3d%%", color);
             gfxEndCursor(cursor == CURSOR_COLOR);
 
-            gfxStartCursor(46, 45);
+            gfxStartCursor(46, y);
             gfxPrint(color_cv);
             gfxEndCursor(cursor == CURSOR_COLOR_CV, false, color_cv.InputName());
-            gfxStartCursor(54, 45);
+            gfxStartCursor(54, y);
             gfxPrint(color_cv2);
             gfxEndCursor(cursor == CURSOR_COLOR_CV2, false, color_cv2.InputName());
+            break;
 
+        case 4:
             // Row 5: Decay / Release
-            gfxPrint(1, 55, "Dec");
-            gfxStartCursor(21, 55);
+            gfxPrint(1, y, "Dec");
+            gfxStartCursor(21, y);
             if (release_time >= 100) graphics.print("INF");
             else graphics.printf("%3d%%", release_time);
             gfxEndCursor(cursor == CURSOR_RELEASE);
 
-            gfxStartCursor(46, 55);
+            gfxStartCursor(46, y);
             gfxPrint(release_cv);
             gfxEndCursor(cursor == CURSOR_RELEASE_CV, false, release_cv.InputName());
-            gfxStartCursor(54, 55);
+            gfxStartCursor(54, y);
             gfxPrint(release_cv2);
             gfxEndCursor(cursor == CURSOR_RELEASE_CV2, false, release_cv2.InputName());
+            break;
 
-            gfxPrint(58, 2, "1");
-        } else {
             // ── Page 2: Envelopes, Polyphony, Modulation & Inputs ───────────
+        case 5:
             // Row 1: Attack + Attack CV 1 & 2
-            gfxPrint(1, 15, "Atk");
-            gfxStartCursor(21, 15);
+            gfxPrint(1, y, "Atk");
+            gfxStartCursor(21, y);
             graphics.printf("%3d%%", attack_time);
             gfxEndCursor(cursor == CURSOR_ATTACK);
 
-            gfxStartCursor(46, 15);
+            gfxStartCursor(46, y);
             gfxPrint(attack_cv);
             gfxEndCursor(cursor == CURSOR_ATTACK_CV, false, attack_cv.InputName());
-            gfxStartCursor(54, 15);
+            gfxStartCursor(54, y);
             gfxPrint(attack_cv2);
             gfxEndCursor(cursor == CURSOR_ATTACK_CV2, false, attack_cv2.InputName());
+            break;
 
-            // Row 2: Polyphony Mode & MIDI Channel
-            gfxPrint(1, 25, "Ply:");
-            gfxStartCursor(21, 25);
+        case 6: // Polyphony Mode
+            gfxPrint(1, y, "Poly:");
+            gfxStartCursor(31, y);
             if (voice_mode_idx == BRAIDS_VOICE_MODE_MONO) graphics.print("MON");
             else if (voice_mode_idx == BRAIDS_VOICE_MODE_POLY_RR) graphics.print("RR5");
             else if (voice_mode_idx == BRAIDS_VOICE_MODE_UNISON) graphics.print("UNI");
             else graphics.print("CHD");
             gfxEndCursor(cursor == CURSOR_VOICE_MODE);
+            break;
 
-            gfxPrint(38, 25, "M:");
-            gfxStartCursor(47, 25);
+        case 7: // MIDI Channel
+            gfxPrint(1, y, "Midi:");
+            gfxStartCursor(31, y);
             if (midi_channel == 0) graphics.print("OFF");
             else if (midi_channel == 17) graphics.print("OMN");
             else graphics.printf("%2d", midi_channel);
             gfxEndCursor(cursor == CURSOR_MIDI_CHANNEL);
+            break;
 
+        case 8:
             // Row 3: Trigger CV & dB Level Control
-            gfxPrint(1, 35, "Trg:");
-            gfxStartCursor(20, 35);
+            gfxPrint(1, y, "Trg:");
+            gfxStartCursor(24, y);
             gfxPrint(trig_cv);
             gfxEndCursor(cursor == CURSOR_TRIG_CV, false, trig_cv.InputName(), "Gate");
 
-            gfxStartCursor(44, 35);
-            graphics.printf("%+2ddB", level_db);
+            gfxStartCursor(32, y);
+            graphics.printf("%+3ddB", level_db);
             gfxEndCursor(cursor == CURSOR_LEVEL);
+            break;
 
+        case 9:
             // Row 4: Input Source & Gate/Button Map
-            gfxPrint(1, 45, "In:");
-            gfxStartCursor(23, 45);
+            gfxPrint(1, y, "In:");
+            gfxStartCursor(23, y);
             uint8_t eff_src = get_effective_input_source();
             if (cursor == CURSOR_INPUT_SOURCE && EditMode()) {
                 if (input_source == INPUT_SRC_CV) graphics.print("CV ");
@@ -796,14 +834,11 @@ public:
             }
             gfxEndCursor(cursor == CURSOR_INPUT_SOURCE);
 
-            gfxStartCursor(53, 45);
+            gfxStartCursor(53, y);
             gfxPrint(src_gate);
             gfxEndCursor(cursor == CURSOR_INPUT_SRC_GATE, false, src_gate.InputName(), "Gate");
-
-            gfxPrint(58, 2, "2");
+            break;
         }
-
-        gfxDisplayInputMapEditor();
     }
 
     void OnButtonPress() override {
@@ -997,7 +1032,7 @@ private:
     static constexpr int MIN_PITCH = -3 * 12 * 128;
 
     enum Cursor {
-        // Page 1: Timbre & Sound Parameters
+        // Timbre & Sound Parameters
         CURSOR_MODEL,
         CURSOR_MODEL_CV,
         CURSOR_MODEL_CV2,
@@ -1015,9 +1050,8 @@ private:
         CURSOR_RELEASE_CV,
         CURSOR_RELEASE_CV2,
 
-        // Page 2: Envelopes, Polyphony & Inputs
-        PAGE2_START,
-        CURSOR_ATTACK = PAGE2_START,
+        // Envelopes, Polyphony & Inputs
+        CURSOR_ATTACK,
         CURSOR_ATTACK_CV,
         CURSOR_ATTACK_CV2,
         CURSOR_VOICE_MODE,
@@ -1028,6 +1062,15 @@ private:
         CURSOR_INPUT_SRC_GATE,
         CURSOR_COUNT
     };
+    constexpr int8_t cursorToRow(int8_t c) const {
+      if (c <= CURSOR_PITCH_CV2) return (c+1) / 4; // rows 1 & 2
+      if (c < CURSOR_VOICE_MODE) return (c-1) / 3; // rows 3-6
+      if (c < CURSOR_TRIG_CV) return 6 + c - CURSOR_VOICE_MODE; // rows 7 & 8
+      return 8 + (c - CURSOR_TRIG_CV) / 2; // rows 9 & 10
+    }
+    static constexpr int NUM_ROWS = 10;
+    static constexpr int SHOW_ROWS = 5;
+    static constexpr int ROW_HEIGHT = 10;
 
     int8_t cursor = 0;
     int8_t shape = 0;
