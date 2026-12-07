@@ -130,9 +130,9 @@ enum BraidsVoiceMode : uint8_t {
     BRAIDS_VOICE_MODE_CHORD
 };
 
-class AudioBraidsStream : public AudioStream {
+class AudioBraidsStream : public AudioStream_F32 {
 public:
-    AudioBraidsStream() : AudioStream(0, NULL), initialized(false) {}
+    AudioBraidsStream() : AudioStream_F32(0, NULL), initialized(false) {}
 
     void init() {
         if (initialized) return;
@@ -354,13 +354,13 @@ public:
     }
 
     void update() override {
-        audio_block_t* block = allocate();
+        audio_block_f32_t* block = allocate_f32();
         if (!block) return;
 
         if (!initialized) {
-            memset(block->data, 0, sizeof(block->data));
-            transmit(block, 0);
-            release(block);
+            arm_fill_f32(0.0f, block->data, sizeof(block->data));
+            AudioStream_F32::transmit(block, 0);
+            AudioStream_F32::release(block);
             return;
         }
 
@@ -437,15 +437,16 @@ public:
             }
         }
 
-        // Master gain & algebraic soft limiter: x / sqrt(1 + x^2)
         for (int i = 0; i < AUDIO_BLOCK_SAMPLES; ++i) {
+            // Master gain
             float out_f = mix_buf[i] * cur_master_gain * (1.0f / 6500.0f);
-            out_f = out_f / sqrtf(1.0f + out_f * out_f);
-            block->data[i] = (int16_t)constrain(out_f * 32767.0f, -32767.0f, 32767.0f);
+            // algebraic soft limiter: x / sqrt(1 + x^2)
+            //out_f = out_f / sqrtf(1.0f + out_f * out_f);
+            block->data[i] = out_f;
         }
 
-        transmit(block, 0);
-        release(block);
+        AudioStream_F32::transmit(block, 0);
+        AudioStream_F32::release(block);
     }
 
 private:
@@ -486,7 +487,7 @@ public:
         return braids_streams[get_side()];
     }
 
-    void Start() override {
+    FLASHMEM void Start() override {
         HS::frame.MIDIState.any_channel_omni = true;
         if (!pitch_cv.enabled()) {
             pitch_cv.SetInput(get_side() == 0 ? 0 : (ADC_CHANNEL_COUNT > 2 ? 2 : 1));
@@ -503,11 +504,12 @@ public:
         stream().set_voice_mode((BraidsVoiceMode)voice_mode_idx);
         update_gain();
 
-        PatchCableF32(InputF32(), 0, InputStream(), 0);
         // TODO: mixer for passthru
-        PatchCable(InputStream(), 0, stream(), 0);
-        PatchCable(stream(), 0, OutputStream(), 0);
-        PatchCableF32(OutputStream(), 0, OutputF32(), 0);
+        //PatchCableF32(InputF32(), 0, mixer, 1);
+        //PatchCableF32(stream(), 0, mixer, 0);
+        //PatchCableF32(mixer, 0, OutputF32(), 0);
+
+        PatchCableF32(stream(), 0, OutputF32(), 0);
     }
 
     void Unload() override {
@@ -629,7 +631,7 @@ public:
         stream().set_voice_mode((BraidsVoiceMode)voice_mode_idx);
     }
 
-    void View() override {
+    FLASHMEM void View() override {
         // Header voice activity dots
         int max_dots = (voice_mode_idx == BRAIDS_VOICE_MODE_MONO) ? 1 : NUM_BRAIDS_POLY;
         uint8_t v_mask = stream().get_active_voice_mask();
@@ -917,17 +919,10 @@ public:
         }
     }
 
-    void SetHelp() override {
-        help[HELP_DIGITAL1] = "Clock/Gate";
-        help[HELP_CV1]      = "1V/Oct";
-        help[HELP_CV2]      = "Timbre CV";
-        help[HELP_OUT1]     = "Audio L";
-        help[HELP_OUT2]     = "Audio R";
-        help[HELP_EXTRA1]   = "MIDI Ch / Poly";
-        help[HELP_EXTRA2]   = "In: CV / MIDI";
-    }
+    // help text doesn't matter for Audio Applets (yet)
+    void SetHelp() override { }
 
-    void OnDataRequest(std::array<uint64_t, CONFIG_SIZE>& data) override {
+    FLASHMEM void OnDataRequest(std::array<uint64_t, CONFIG_SIZE>& data) override {
         data[0] = PackPackables(
             pack<6>(shape),
             pack<2>(input_source),
@@ -945,7 +940,7 @@ public:
         data[3] = PackPackables(trig_cv, src_gate);
     }
 
-    void OnDataReceive(const std::array<uint64_t, CONFIG_SIZE>& data) override {
+    FLASHMEM void OnDataReceive(const std::array<uint64_t, CONFIG_SIZE>& data) override {
         if (data[0] == 0 && data[1] == 0 && data[2] == 0 && data[3] == 0) {
             shape = 0;
             input_source = INPUT_SRC_ALL;
