@@ -67,9 +67,10 @@ public:
 
         // Handle clock-quantized arming (Beat / 1Bar / 2Bar / 4Bar)
         bool clock_running = HS::clock_m.IsRunning();
+        if (clock_running && !was_clock_running) beat_counter = 0xff; // reset on clock start
         if (sync_mode > 0 && clock_running) {
             if (HS::clock_m.EndOfBeat()) {
-                beat_counter++;
+                ++beat_counter &= 0xff; // rollover at 256 beats
                 bool boundary = false;
                 if (sync_mode == 1) boundary = true;                       // Beat
                 else if (sync_mode == 2) boundary = (beat_counter % 4 == 0);  // 1 Bar
@@ -141,10 +142,10 @@ public:
         float prog = looper.getProgress();
         if (prog > 0.0f && st != LOOPER_EMPTY) {
             int bar_w = constrain((int)(prog * 60.0f), 1, 60);
-            graphics.drawHLine(2, 23, bar_w);
+            gfxLine(2, 23, 2 + bar_w, 23);
         }
 
-        // Row 2 (y=27): Feedback + Dual CV
+        // Row 2 : Feedback + Dual CV
         gfxPrint(1, 27, "Fdb");
         gfxStartCursor(21, 27);
         graphics.printf("%3d%%", feedback);
@@ -156,40 +157,40 @@ public:
         gfxPrint(fdb_cv2);
         gfxEndCursor(cursor == CURSOR_FDB_CV2, false, fdb_cv2.InputName());
 
-        // Row 3 (y=37): Mix + Dual CV
-        gfxPrint(1, 37, "Mix");
-        gfxStartCursor(21, 37);
+        // Row 3 : Mix + Dual CV
+        gfxPrint(1, 36, "Mix");
+        gfxStartCursor(21, 36);
         graphics.printf("%3d%%", mix);
         gfxEndCursor(cursor == CURSOR_MIX);
-        gfxStartCursor(46, 37);
+        gfxStartCursor(46, 36);
         gfxPrint(mix_cv);
         gfxEndCursor(cursor == CURSOR_MIX_CV, false, mix_cv.InputName());
-        gfxStartCursor(54, 37);
+        gfxStartCursor(54, 36);
         gfxPrint(mix_cv2);
         gfxEndCursor(cursor == CURSOR_MIX_CV2, false, mix_cv2.InputName());
 
-        // Row 4 (y=47): Speed / Reverse + Dual CV
-        gfxPrint(1, 47, "Spd");
-        gfxStartCursor(21, 47);
+        // Row 4 : Speed / Reverse + Dual CV
+        gfxPrint(1, 45, "Spd");
+        gfxStartCursor(21, 45);
         graphics.print(looper_speed_names[constrain((int)speed_idx, 0, NUM_LOOPER_SPEEDS - 1)]);
         gfxEndCursor(cursor == CURSOR_SPEED);
-        gfxStartCursor(46, 47);
+        gfxStartCursor(46, 45);
         gfxPrint(spd_cv);
         gfxEndCursor(cursor == CURSOR_SPD_CV, false, spd_cv.InputName());
-        gfxStartCursor(54, 47);
+        gfxStartCursor(54, 45);
         gfxPrint(spd_cv2);
         gfxEndCursor(cursor == CURSOR_SPD_CV2, false, spd_cv2.InputName());
 
-        // Row 5 (y=56): Sync mode + [STP]/[PLY] + [CLR]
-        gfxStartCursor(1, 56);
+        // Row 5 (y=55): Sync mode + [STP]/[PLY] + [CLR]
+        gfxStartCursor(1, 55);
         graphics.print(looper_sync_names[constrain((int)sync_mode, 0, NUM_LOOPER_SYNCS - 1)]);
         gfxEndCursor(cursor == CURSOR_SYNC);
 
-        gfxStartCursor(28, 56);
-        graphics.print(st == LOOPER_STOP ? "PLY" : "STP");
+        gfxStartCursor(28, 55);
+        gfxPrintIcon(st == LOOPER_STOP ? PLAY_ICON : STOP_ICON);
         gfxEndCursor(cursor == CURSOR_STOP);
 
-        gfxStartCursor(48, 56);
+        gfxStartCursor(44, 55);
         graphics.print("CLR");
         gfxEndCursor(cursor == CURSOR_CLEAR);
 
