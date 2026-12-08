@@ -67,9 +67,7 @@ public:
 #else
   HS::TuringMachine user_turing_machines[HS::TURING_MACHINE_COUNT];
 #endif
-#ifndef NO_HEMISPHERE
   HS::VOSegment user_waveforms[HS::VO_SEGMENT_COUNT];
-#endif
 
   HS::QuantEngineSettings q_engines[HS::QUANT_CHANNEL_COUNT];
   HS::MIDIMapSettings midi_maps[HS::MIDIMAP_MAX];

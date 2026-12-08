@@ -167,7 +167,6 @@ FLASHMEM void BuildGlobalSettingsValues() {
     PhzConfig::setValue(TURING_MACHINES_KEY | i, data);
   }
 
-#ifndef NO_HEMISPHERE
   data = 0;
   // User Waveform (custom VectorOsc shapes)
   for (size_t i = 0; i < HS::VO_SEGMENT_COUNT; ++i) {
@@ -178,7 +177,6 @@ FLASHMEM void BuildGlobalSettingsValues() {
       data = 0;
     }
   }
-#endif
 
   // Auto Calibration Data
   /*
@@ -387,7 +385,6 @@ FLASHMEM void RestoreGlobalSettingsFromConfig(uint8_t scala_loaded_mask) {
     HS::user_turing_machines[i].favorite = Unpack(data, PackLocation{24, 1});
   }
 
-#ifndef NO_HEMISPHERE
   // -- User Waveform (custom VectorOsc shapes)
   for (size_t i = 0; i < HS::VO_SEGMENT_COUNT; ++i) {
     if ((i & 0x3) == 0x0) {
@@ -399,7 +396,6 @@ FLASHMEM void RestoreGlobalSettingsFromConfig(uint8_t scala_loaded_mask) {
     HS::user_waveforms[i].level = (wavedata >> 8) & 0xff;
     HS::user_waveforms[i].time = wavedata & 0xff;
   }
-#endif
 }
 
 FLASHMEM size_t ResolveAppIndexByID(uint16_t app_id) {
@@ -517,9 +513,7 @@ FLASHMEM bool AppSwitcher::Init(bool reset_settings) {
   // Validation to guard against junk data
   Chords::Validate();
   Scales::Validate();
-#ifndef NO_HEMISPHERE
   WaveformManager::Validate();
-#endif
   for (int i = 0; i < HS::TURING_MACHINE_COUNT; ++i) {
     HS::user_turing_machines[i].Validate();
   }
