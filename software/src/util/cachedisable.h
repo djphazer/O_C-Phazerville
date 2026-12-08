@@ -139,4 +139,18 @@ FLASHMEM static void disableCache() {
   SCB->ICIALLU = 0UL;                     /* invalidate I-Cache */
   asm("dsb");
   asm("isb");
+
+  // Stop all DMA and reset SAI2, for clean shutdown of Audio
+  CCM_CCGR5 |= CCM_CCGR5_DMA(CCM_CCGR_ON) | CCM_CCGR5_SAI2(CCM_CCGR_ON);
+  DMA_CERQ = DMA_CERQ_CAER;  // no channel may start another transfer
+  DMA_CINT = DMA_CINT_CAIR;
+  I2S2_RCSR = 0;
+  I2S2_TCSR = 0;
+  for (uint32_t n = 0; n < 1000000u && ((I2S2_RCSR & I2S_RCSR_RE) || (I2S2_TCSR & I2S_TCSR_TE)); ++n) {
+    // RE / TE clear at the end of the current frame
+  }
+  I2S2_RCSR = I2S_RCSR_SR;  // software reset of both halves
+  I2S2_TCSR = I2S_TCSR_SR;
+  I2S2_RCSR = 0;
+  I2S2_TCSR = 0;
 }
