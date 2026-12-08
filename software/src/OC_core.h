@@ -29,7 +29,7 @@ namespace OC {
     extern volatile bool app_loop_enabled;
     extern size_t queue_max;
 
-    static constexpr int RAM2_HEADROOM = 10240;
+    static constexpr int RAM2_HEADROOM = 15360;
 
     void DeferTask(Task t);
     void FlushTasks();
