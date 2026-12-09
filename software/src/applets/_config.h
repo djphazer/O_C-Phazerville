@@ -105,6 +105,7 @@ using namespace HS;
 #include "Switch.h"
 #include "SwitchSeq.h"
 #include "TB3PO.h"
+#include "TB3PODrums.h"
 #include "TLNeuron.h"
 #include "Trending.h"
 #include "TrigSeq.h"
@@ -130,7 +131,7 @@ using namespace HS;
 
 #include "../AppletRegistry.h"
 
-constexpr Registry reg = Registry<HemisphereApplet, HS::APPLET_SLOTS  // unused ID's: 2, 87, 98 (update this list if you use one)
+constexpr Registry reg = Registry<HemisphereApplet, HS::APPLET_SLOTS  // unused ID's: 2, 87 (update this list if you use one)
     , DeclareApplet<ADSREG, 8, CAT_MODULATOR>
     , DeclareApplet<ADEG, 34, CAT_MODULATOR>
     , DeclareApplet<MiniASR, 47, CAT_MODULATOR | CAT_QUANTIZER>
@@ -218,6 +219,7 @@ constexpr Registry reg = Registry<HemisphereApplet, HS::APPLET_SLOTS  // unused 
     , DeclareApplet<Switch, 3, CAT_UTILITY>
     , DeclareApplet<SwitchSeq, 38, CAT_UTILITY>
     , DeclareApplet<TB_3PO, 60, CAT_SEQUENCER>
+    , DeclareApplet<TB3PODrums, 98, CAT_SEQUENCER>
     , DeclareApplet<TLNeuron, 13, CAT_LOGIC>
     , DeclareApplet<Trending, 37, CAT_LOGIC>
     , DeclareApplet<TrigSeq, 11, CAT_SEQUENCER | CAT_CLOCKING>
