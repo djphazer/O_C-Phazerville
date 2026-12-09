@@ -25,7 +25,7 @@ bool I2S2_Audio_ADC=false;
 bool I2S2_Audio_DAC=false;
 bool I2C_Expansion=false;
 bool MIDI_Uses_Serial8=false;
-float id_voltage = 0.0;
+float id_voltage = 0.0f;
 bool flip_mode = false;
 bool SDcard_Ready = false;
 #ifdef ARDUINO_TEENSY41
@@ -50,13 +50,43 @@ int OC::GetIDIndex() {
   return 0;
 }
 
+void Pinout_Setup();
+
 FLASHMEM
 void OC::SetFlipMode(bool flip_180) {
+  const bool remap = (flip_180 != flip_mode);
   flip_mode = flip_180;
+  if (remap) Pinout_Setup();
+}
 
-  if (CalSynthXL) return; // TODO:
+#ifdef ARDUINO_TEENSY41
+FLASHMEM
+void OC::Pinout_Detect() {
+  id_voltage = OC::ADC::Read_ID_Voltage();
+  const int f = int(floor(id_voltage * 1000));
+  const int value = f / 1000;
+  const int cents = f % 1000;
+  Serial.printf("ID voltage (pin A17) = %1d.%03d\n", value, cents);
 
-  if (flip_180) {
+  // any HW_ID significantly higher than the reference design will use +/-10V at the outputs
+  DAC_20Vpp = (id_voltage >= 0.11 && id_voltage <= 0.35);
+
+  // 0.4v for Serge variant from NLM, or others that want -5v to +5v output range
+  NLMSerge = (id_voltage >= 0.35 && id_voltage <= 0.45);
+
+  // 0.3v for CalSynth and 0.5v for NLM both need slower SPI clock for larger screens
+  Large_OLED = (id_voltage >= 0.25);
+  CalSynthXL = (id_voltage >= 0.25 && id_voltage <= 0.35);
+
+  // 0.5v for Northern Light - unipolar Buchla format
+  NorthernLightModular = NorthernLightModular || (id_voltage >= 0.45f);
+
+  Pinout_Setup();
+}
+#endif
+
+FLASHMEM void Pinout_Setup() {
+  if (flip_mode) {
     // reversed
     if (id_voltage >= 0.05f) {
       // new hardware
@@ -149,32 +179,16 @@ void OC::SetFlipMode(bool flip_180) {
       TR4 = 3;
     }
   }
-}
 
-#if defined(ARDUINO_TEENSY41)
-FLASHMEM
-void OC::Pinout_Detect() {
-  id_voltage = OC::ADC::Read_ID_Voltage();
-  const int f = int(floor(id_voltage * 1000));
-  const int value = f / 1000;
-  const int cents = f % 1000;
-  Serial.printf("ID voltage (pin A17) = %1d.%03d\n", value, cents);
-
+#ifdef ARDUINO_TEENSY41
   // Defaults for all ORN8 hardware
   if (id_voltage >= 0.05f) { // && id_voltage < 0.15f) {
     //CV1 = 255;
     //CV2 = 255;               // CV inputs with ADC33131D
     //CV3 = 255;
     //CV4 = 255;
-    TR1 = 0;
-    TR2 = 1;
-    TR3 = 23;
-    TR4 = 22;
-    but_top = 29;
-    but_top2 = 28;
-    but_bot = 14;
-    but_bot2 = 15;
-    but_mid = 20;
+    but_mid = 20; // 'Z'
+
     OLED_Uses_SPI1 = true;   // pins 26=MOSI, 27=SCK
     OLED_DC = 39;
     OLED_RST = 38;
@@ -182,12 +196,6 @@ void OC::Pinout_Detect() {
     DAC8568_Uses_SPI = true; // pins 10=CS, 11=MOSI, 13=SCK
     DAC_CS = 255;            // pin 10 controlled by SPI hardware
     DAC_RST = 255;
-    encR1 = 36;
-    encR2 = 37;
-    butR  = 25;
-    encL1 = 30;
-    encL2 = 31;
-    butL  = 24;
     OC_GPIO_DEBUG_PIN1 = 16;
     OC_GPIO_DEBUG_PIN2 = 17;
     ADC33131D_Uses_FlexIO = true; // pins 7=A0, 6=A1, 8=SCK, 9=CS, 12=DATA, 32=A2
@@ -197,32 +205,13 @@ void OC::Pinout_Detect() {
     MIDI_Uses_Serial8 = true;     // pins 34=IN, 35=OUT
   }
 
-  // any HW_ID significantly higher than the reference design will use +/-10V at the outputs
-  DAC_20Vpp = (id_voltage >= 0.11 && id_voltage <= 0.25);
-
-  // 0.4v for Serge variant from NLM, or others that want -5v to +5v output range
-  NLMSerge = (id_voltage >= 0.35 && id_voltage <= 0.45);
   if (NLMSerge) {
-    DAC::kOctaveZero = 5;
+    OC::DAC::kOctaveZero = 5;
     HS::octave_max = 5;
-
     DAC_is_inverted = true;
   }
-
-  // 0.3v for CalSynth and 0.5v for NLM both need slower SPI clock for larger screens
-  Large_OLED = (id_voltage >= 0.25);
-
-  CalSynthXL = (id_voltage >= 0.25 && id_voltage <= 0.35);
   if (CalSynthXL) {
-    DAC_20Vpp = true;
     // remapped buttons and I/O here
-    but_top  = 29; // 'A'
-    but_top2 = 20; // 'X'
-    but_bot  = 28; // 'B'
-    but_bot2 = 14; // 'Y'
-    but_mid  = 15; // 'Z'
-    // TODO: flip_mode?
-
     // output rows are inverted
     DAC_CHANNEL_A = 4;
     DAC_CHANNEL_B = 5;
@@ -232,7 +221,6 @@ void OC::Pinout_Detect() {
     DAC_CHANNEL_F = 1;
     DAC_CHANNEL_G = 2;
     DAC_CHANNEL_H = 3;
-
     // input rows are inverted
     ADC_CHANNEL_1 = 4;
     ADC_CHANNEL_2 = 5;
@@ -242,19 +230,31 @@ void OC::Pinout_Detect() {
     ADC_CHANNEL_6 = 1;
     ADC_CHANNEL_7 = 2;
     ADC_CHANNEL_8 = 3;
+    // I/O reversal happens in ADC::Init() and DAC::Init()
+    if (!flip_mode) { // normal orientation
+      but_top  = 29; // 'A'
+      but_top2 = 20; // 'X'
+      but_bot  = 28; // 'B'
+      but_bot2 = 14; // 'Y'
+      but_mid  = 15; // 'Z'
+    } else { // flipped
+      but_top  = 14; // 'A' (Y on panel)
+      but_top2 = 28; // 'X' (B on panel)
+      but_bot  = 20; // 'B' (X on panel)
+      but_bot2 = 29; // 'Y' (A on panel)
+      but_mid  = 15; // Z is the same
+    }
   }
 
   if (DAC_20Vpp) {
-    DAC::kOctaveZero = 5;
+    OC::DAC::kOctaveZero = 5;
     HS::octave_max = 10;
   }
 
-  // 0.5v for Northern Light - unipolar Buchla format
-  NorthernLightModular = NorthernLightModular || (id_voltage >= 0.45f);
   if (NorthernLightModular) {
-    DAC::kOctaveZero = 0;
+    OC::DAC::kOctaveZero = 0;
     HS::octave_max = 10;
     DAC_is_inverted = true;
   }
-}
 #endif
+}
