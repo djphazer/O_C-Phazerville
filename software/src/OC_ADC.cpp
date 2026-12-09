@@ -347,13 +347,12 @@ static void Init_Teensy41_ADC33131D_chip() {
   const uint16_t comp1 = (uint16_t)(((float)F_BUS_ACTUAL) / (ADC33131_SAMPLE_RATE) / 2.0f + 0.5f) - 1;
   TMR4_ENBL &= ~(1<<3);
   TMR4_SCTRL3 = TMR_SCTRL_OEN | TMR_SCTRL_FORCE;
-  TMR4_CSCTRL3 = TMR_CSCTRL_CL1(1) | TMR_CSCTRL_TCF1EN;
+  TMR4_CSCTRL3 = TMR_CSCTRL_CL1(1);
   TMR4_CNTR3 = 0;
   TMR4_LOAD3 = 0;
   TMR4_COMP13 = comp1;
   TMR4_CMPLD13 = comp1;
   TMR4_CTRL3 = TMR_CTRL_CM(1) | TMR_CTRL_PCS(8) | TMR_CTRL_LENGTH | TMR_CTRL_OUTMODE(3);
-  TMR4_DMA3 = TMR_DMA_CMPLD1DE;
   TMR4_CNTR3 = 0;
 
   // connect the timer output the FlexIO2 EXT input 0
