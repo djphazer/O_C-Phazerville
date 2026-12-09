@@ -47,6 +47,7 @@ struct adc33131_frame_t {
 // sizeof(adc_buffer) must be multiple of 32 byte cache row size
 static const int adc_buffer_len = 32;
 static DMAMEM __attribute__((aligned(32))) adcframe_t adc_buffer[adc_buffer_len];
+static DMAMEM __attribute__((aligned(32))) adc33131_frame_t adc33131_buffer[adc_buffer_len];
 static PROGMEM const uint8_t adc2_pin_to_channel[] = {
         7,      // 0/A0  AD_B1_02
         8,      // 1/A1  AD_B1_03
@@ -343,7 +344,7 @@ static void Init_Teensy4_builtin_ADC() {
 #if defined(ARDUINO_TEENSY41)
 static void Init_Teensy41_ADC33131D_chip() {
   // configure a timer to trigger FlexIO
-  const int comp1 = ((float)F_BUS_ACTUAL) / (ADC33131_SAMPLE_RATE) / 2.0f + 0.5f;
+  const uint16_t comp1 = (uint16_t)(((float)F_BUS_ACTUAL) / (ADC33131_SAMPLE_RATE) / 2.0f + 0.5f) - 1;
   TMR4_ENBL &= ~(1<<3);
   TMR4_SCTRL3 = TMR_SCTRL_OEN | TMR_SCTRL_FORCE;
   TMR4_CSCTRL3 = TMR_CSCTRL_CL1(1) | TMR_CSCTRL_TCF1EN;
@@ -354,7 +355,6 @@ static void Init_Teensy41_ADC33131D_chip() {
   TMR4_CTRL3 = TMR_CTRL_CM(1) | TMR_CTRL_PCS(8) | TMR_CTRL_LENGTH | TMR_CTRL_OUTMODE(3);
   TMR4_DMA3 = TMR_DMA_CMPLD1DE;
   TMR4_CNTR3 = 0;
-  TMR4_ENBL |= (1<<3);
 
   // connect the timer output the FlexIO2 EXT input 0
   CCM_CCGR2 |= CCM_CCGR2_XBAR1(CCM_CCGR_ON);
@@ -430,21 +430,21 @@ static void Init_Teensy41_ADC33131D_chip() {
     FLEXIO_SHIFTCTL_PINMODE_OUTPUT |
     FLEXIO_SHIFTCTL_TIMSEL(mux_timer) |
     FLEXIO_SHIFTCTL_PINSEL(a0_flexio_pin);
-  flexio->SHIFTBUF[a0_shifter] = 0xAAAAAAAA;
+  flexio->SHIFTBUF[a0_shifter] = 0x55555555;
   flexio->SHIFTCFG[a1_shifter] = 0;
   flexio->SHIFTCTL[a1_shifter] = FLEXIO_SHIFTCTL_MODE_TRANSMIT |
     FLEXIO_SHIFTCTL_SHIFT_ON_RISING_EDGE |
     FLEXIO_SHIFTCTL_PINMODE_OUTPUT |
     FLEXIO_SHIFTCTL_TIMSEL(mux_timer) |
     FLEXIO_SHIFTCTL_PINSEL(a1_flexio_pin);
-  flexio->SHIFTBUF[a1_shifter] = 0xCCCCCCCC;
+  flexio->SHIFTBUF[a1_shifter] = 0x66666666;
   flexio->SHIFTCFG[a2_shifter] = 0;
   flexio->SHIFTCTL[a2_shifter] = FLEXIO_SHIFTCTL_MODE_TRANSMIT |
     FLEXIO_SHIFTCTL_SHIFT_ON_RISING_EDGE |
     FLEXIO_SHIFTCTL_PINMODE_OUTPUT |
     FLEXIO_SHIFTCTL_TIMSEL(mux_timer) |
     FLEXIO_SHIFTCTL_PINSEL(a2_flexio_pin);
-  flexio->SHIFTBUF[a2_shifter] = 0xF0F0F0F0;
+  flexio->SHIFTBUF[a2_shifter] = 0x78787878;
   flexio->SHIFTCFG[data_shifter] = 0;
   flexio->SHIFTCTL[data_shifter] = FLEXIO_SHIFTCTL_MODE_RECEIVE |
     FLEXIO_SHIFTCTL_SHIFT_ON_FALLING_EDGE |
@@ -459,11 +459,11 @@ static void Init_Teensy41_ADC33131D_chip() {
   dma0.TCD->ATTR = DMA_TCD_ATTR_SSIZE(1) | DMA_TCD_ATTR_DSIZE(1);
   dma0.TCD->NBYTES_MLNO = DMA_TCD_NBYTES_MLOFFYES_NBYTES(2);
   dma0.TCD->SLAST = 0;
-  dma0.TCD->DADDR = adc_buffer;
+  dma0.TCD->DADDR = adc33131_buffer;
   dma0.TCD->DOFF = 2;
-  dma0.TCD->CITER_ELINKNO = sizeof(adc_buffer) / 2;
-  dma0.TCD->DLASTSGA = -sizeof(adc_buffer);
-  dma0.TCD->BITER_ELINKNO = sizeof(adc_buffer) / 2;
+  dma0.TCD->CITER_ELINKNO = sizeof(adc33131_buffer) / 2;
+  dma0.TCD->DLASTSGA = -sizeof(adc33131_buffer);
+  dma0.TCD->BITER_ELINKNO = sizeof(adc33131_buffer) / 2;
   dma0.TCD->CSR = 0;
   dma0.triggerAtHardwareEvent(DMAMUX_SOURCE_FLEXIO2_REQUEST0); // request # of data_shifter
   dma0.enable();
@@ -473,6 +473,9 @@ static void Init_Teensy41_ADC33131D_chip() {
   flexio->SHIFTERR = 0xFF;
   flexio->TIMSTAT = 0xFF;
   flexio->CTRL = FLEXIO_CTRL_FLEXEN;
+
+  // start that timer from earlier
+  TMR4_ENBL |= (1<<3);
 }
 #endif // ARDUINO_TEENSY41
 
@@ -554,7 +557,7 @@ void ADC::Read(IOFrame *ioframe)
   static int old_idx = 0;
   // find the most recently DMA-stored ADC data frame
   const adcframe_t *p = (adcframe_t *)dma0.TCD->DADDR;
-  arm_dcache_delete(adc_buffer, sizeof(adc_buffer));
+  arm_dcache_delete(adc33131_buffer, sizeof(adc33131_buffer));
   //asm("dsb");
 
   #if defined(ARDUINO_TEENSY41)
@@ -562,14 +565,14 @@ void ADC::Read(IOFrame *ioframe)
     // FlexIO DMA separately deposits each 16 bit reading into memory, so we
     // first need to figure out how many full 8 reading frames we have (if any).
     static uint32_t old_poffset = 0;
-    uint32_t poffset = ((uint32_t)p - (uint32_t)adc_buffer) & 0xFFF0;
-    size_t count = ((poffset - old_poffset) % sizeof(adc_buffer)) / sizeof(adc33131_frame_t);
+    uint32_t poffset = ((uint32_t)p - (uint32_t)adc33131_buffer) & 0xFFF0;
+    size_t count = ((poffset - old_poffset) % sizeof(adc33131_buffer)) / sizeof(adc33131_frame_t);
     if (count > 0) {
       // if we got any full ADC33131D frames, average them together and update
       int32_t sum[8] = {0, 0, 0, 0, 0, 0, 0, 0};
       for (size_t i=0; i < count; i++) {
-        const adc33131_frame_t *data = (adc33131_frame_t *)((uint32_t)adc_buffer +
-          (poffset + i * sizeof(adc33131_frame_t)) % sizeof(adc_buffer));
+        const adc33131_frame_t *data = (adc33131_frame_t *)((uint32_t)adc33131_buffer +
+          (old_poffset + i * sizeof(adc33131_frame_t)) % sizeof(adc33131_buffer));
         sum[0] += data->in[0];
         sum[1] += data->in[1];
         sum[2] += data->in[2];
@@ -600,7 +603,7 @@ void ADC::Read(IOFrame *ioframe)
       update(1, sum[5] * mult / count);
       update(2, sum[6] * mult / count);
       update(3, sum[7] * mult / count);
-      old_poffset = (old_poffset + count * sizeof(adc33131_frame_t)) % sizeof(adc_buffer);
+      old_poffset = (old_poffset + count * sizeof(adc33131_frame_t)) % sizeof(adc33131_buffer);
     }
     return;
   }
@@ -612,7 +615,7 @@ void ADC::Read(IOFrame *ioframe)
   if (count < 0) count += adc_buffer_len;
   if (count) {
     for (int i=0; i < count ; i++) {
-      const adcframe_t *data = &adc_buffer[(idx + i) % adc_buffer_len];
+      const adcframe_t *data = &adc_buffer[(old_idx + i) % adc_buffer_len];
       sum[0] += data->adc[0];
       sum[1] += data->adc[1];
       sum[2] += data->adc[2];
