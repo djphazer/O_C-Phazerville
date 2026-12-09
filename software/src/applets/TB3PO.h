@@ -132,13 +132,14 @@ class TB_3PO: public HemisphereApplet {
 
         // Start glide from whereever we are
         slide_start_cv = curr_pitch_cv;
-
+        slide_resid = 0;
         slide_end_cv = get_pitch_for_step(step);
       } else if (!hold_pitch || step_is_gated(step)) {
         // No glide but new pitch
         curr_pitch_cv = get_pitch_for_step(step);
         slide_start_cv = curr_pitch_cv;
         slide_end_cv = curr_pitch_cv;
+        slide_resid = 0;
       }
 
       if (step_is_gated(step) || step_is_slid(step_pv)) {
@@ -172,21 +173,30 @@ class TB_3PO: public HemisphereApplet {
     }
 
     if (curr_pitch_cv != slide_end_cv) {
-      int k = 0x0003; // expo constant:  0 = infinite time to settle, 0xFFFF ~= 1, fastest rate
-      // Choose this to give 303-like pitch slide timings given the O&C's update rate
-      // k = 0x3 sounds good here with >>=18    
+      // Exponential, fixed-time glide in both directions (303-style: ~60ms to settle).
+      // Each core tick closes SLIDE_K/65536 of the remaining distance. Position is kept
+      // with 8 fractional bits so small steps (and upward slides) are not truncated away.
+      // SLIDE_K = 65536 * (1 - exp(-1 / (15ms * 16666Hz))) ~= 262
+      static constexpr int64_t SLIDE_K = 262;
+      static constexpr int32_t SLIDE_SNAP = 8; // snap when within ~1/16 semitone (128 units/semitone)
 
-      int x = slide_end_cv;
-      x -= curr_pitch_cv;
-      x >>= 18;
-      x *= k;
-      curr_pitch_cv += x;
+      const int64_t pos_fp = ((int64_t(curr_pitch_cv) << 8) + slide_resid);
+      const int64_t err_fp = (int64_t(slide_end_cv) << 8) - pos_fp;
 
-      // TODO: Check constrain, set a bit if constrain was needed
-      if (slide_start_cv < slide_end_cv) {
-        CONSTRAIN(curr_pitch_cv, slide_start_cv, slide_end_cv);
+      if (err_fp > -(SLIDE_SNAP << 8) && err_fp < (SLIDE_SNAP << 8)) {
+        curr_pitch_cv = slide_end_cv;
+        slide_resid = 0;
       } else {
-        CONSTRAIN(curr_pitch_cv, slide_end_cv, slide_start_cv);
+        const int64_t new_fp = pos_fp + ((err_fp * SLIDE_K) >> 16);
+        curr_pitch_cv = int32_t(new_fp >> 8);
+        slide_resid = int32_t(new_fp & 0xFF);
+
+        // Never overshoot the slide's span
+        if (slide_start_cv < slide_end_cv) {
+          CONSTRAIN(curr_pitch_cv, slide_start_cv, slide_end_cv);
+        } else {
+          CONSTRAIN(curr_pitch_cv, slide_end_cv, slide_start_cv);
+        }
       }
     }
 
@@ -397,6 +407,7 @@ private:
   // Pitch slide cv tracking
   int32_t slide_start_cv = 0;
   int32_t slide_end_cv = 0;
+  int32_t slide_resid = 0; // fractional bits (1/256 units) of the sliding pitch
 
   // Display
   int curr_step_semitone = 0; // The pitch converted to nearest semitone, for showing as an index onto the keyboard
