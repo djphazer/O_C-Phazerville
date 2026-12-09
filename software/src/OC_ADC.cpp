@@ -354,7 +354,6 @@ static void Init_Teensy41_ADC33131D_chip() {
   TMR4_CTRL3 = TMR_CTRL_CM(1) | TMR_CTRL_PCS(8) | TMR_CTRL_LENGTH | TMR_CTRL_OUTMODE(3);
   TMR4_DMA3 = TMR_DMA_CMPLD1DE;
   TMR4_CNTR3 = 0;
-  TMR4_ENBL |= (1<<3);
 
   // connect the timer output the FlexIO2 EXT input 0
   CCM_CCGR2 |= CCM_CCGR2_XBAR1(CCM_CCGR_ON);
@@ -473,6 +472,9 @@ static void Init_Teensy41_ADC33131D_chip() {
   flexio->SHIFTERR = 0xFF;
   flexio->TIMSTAT = 0xFF;
   flexio->CTRL = FLEXIO_CTRL_FLEXEN;
+
+  // start that timer from earlier
+  TMR4_ENBL |= (1<<3);
 }
 #endif // ARDUINO_TEENSY41
 
