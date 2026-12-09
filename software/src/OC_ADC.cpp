@@ -429,21 +429,21 @@ static void Init_Teensy41_ADC33131D_chip() {
     FLEXIO_SHIFTCTL_PINMODE_OUTPUT |
     FLEXIO_SHIFTCTL_TIMSEL(mux_timer) |
     FLEXIO_SHIFTCTL_PINSEL(a0_flexio_pin);
-  flexio->SHIFTBUF[a0_shifter] = 0xAAAAAAAA;
+  flexio->SHIFTBUF[a0_shifter] = 0x55555555;
   flexio->SHIFTCFG[a1_shifter] = 0;
   flexio->SHIFTCTL[a1_shifter] = FLEXIO_SHIFTCTL_MODE_TRANSMIT |
     FLEXIO_SHIFTCTL_SHIFT_ON_RISING_EDGE |
     FLEXIO_SHIFTCTL_PINMODE_OUTPUT |
     FLEXIO_SHIFTCTL_TIMSEL(mux_timer) |
     FLEXIO_SHIFTCTL_PINSEL(a1_flexio_pin);
-  flexio->SHIFTBUF[a1_shifter] = 0xCCCCCCCC;
+  flexio->SHIFTBUF[a1_shifter] = 0x66666666;
   flexio->SHIFTCFG[a2_shifter] = 0;
   flexio->SHIFTCTL[a2_shifter] = FLEXIO_SHIFTCTL_MODE_TRANSMIT |
     FLEXIO_SHIFTCTL_SHIFT_ON_RISING_EDGE |
     FLEXIO_SHIFTCTL_PINMODE_OUTPUT |
     FLEXIO_SHIFTCTL_TIMSEL(mux_timer) |
     FLEXIO_SHIFTCTL_PINSEL(a2_flexio_pin);
-  flexio->SHIFTBUF[a2_shifter] = 0xF0F0F0F0;
+  flexio->SHIFTBUF[a2_shifter] = 0x78787878;
   flexio->SHIFTCFG[data_shifter] = 0;
   flexio->SHIFTCTL[data_shifter] = FLEXIO_SHIFTCTL_MODE_RECEIVE |
     FLEXIO_SHIFTCTL_SHIFT_ON_FALLING_EDGE |
