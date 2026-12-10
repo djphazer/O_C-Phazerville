@@ -84,6 +84,7 @@ using namespace HS;
 #include "Relabi.h"
 #include "ResetClock.h"
 #include "RndWalk.h"
+#include "Pebbles.h"
 #include "RunglBook.h"
 #include "ScaleDuet.h"
 #include "Schmitt.h"
@@ -199,6 +200,7 @@ constexpr Registry reg = Registry<HemisphereApplet, HS::APPLET_SLOTS  // unused 
     , DeclareApplet<Relabi, 89, CAT_MODULATOR>
     , DeclareApplet<ResetClock, 70, CAT_UTILITY | CAT_CLOCKING>
     , DeclareApplet<RndWalk, 69, CAT_MODULATOR>
+    , DeclareApplet<Pebbles, 101, CAT_MODULATOR | CAT_SEQUENCER>
     , DeclareApplet<RunglBook, 44, CAT_MODULATOR>
     , DeclareApplet<ScaleDuet, 26, CAT_QUANTIZER>
     , DeclareApplet<Schmitt, 40, CAT_LOGIC>
