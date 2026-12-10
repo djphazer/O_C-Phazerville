@@ -55,7 +55,7 @@ public:
 
         select_mode = -1;
         zoom_slot = HEM_SIDE(0);
-        zoom_cursor = 0;
+        zoom_cursor = ZOOM_PICK_APPLET;
         click_tick = 0;
         first_click = -1;
 
@@ -617,47 +617,61 @@ public:
       // Applets 3 and 4 get inverted titles
       if (zoom_slot > 1) gfxInvert(0 + (zoom_slot%2)*64, 0, 63, 10);
 
+      const char* const zoomactions[] = {"Reset","Copy","Paste"};
+      const bool rightside = (zoom_slot & 1);
       // draw cursors for editing applet select and input maps
-      if (0 == zoom_cursor) {
-        if (select_mode != zoom_slot && CursorBlink())
-          gfxIcon(64 - 8*(zoom_slot & 1), 1, (zoom_slot & 1)? RIGHT_ICON : LEFT_ICON, true);
-      } else if (isEditing) {
-        const int x = 64*((zoom_cursor-1)%2);
-        const int y = 13 + 10*((zoom_cursor-1)/2);
-        gfxInvert(x, y, 19, 9);
-        gfxFrame(x, y, 19, 9, true);
+      switch (zoom_cursor) {
+        case ZOOM_PICK_APPLET:
+          if (CursorBlink())
+            gfxIcon(64 - 8*rightside, 1, rightside? RIGHT_ICON : LEFT_ICON, true);
+          break;
+        case ZOOM_RESET:
+        case ZOOM_COPY:
+        case ZOOM_PASTE:
+          gfxPrint(71 - 45*rightside, 1, zoomactions[zoom_cursor]);
+          if (CursorBlink())
+            gfxIcon(64 - 8*rightside, 1, rightside? LEFT_ICON : RIGHT_ICON, true);
+          break;
+        default:
+          if (isEditing) {
+            const int x = 64*((zoom_cursor-ZOOM_TRIG1)%2);
+            const int y = 13 + 10*((zoom_cursor-ZOOM_TRIG1)/2);
+            gfxInvert(x, y, 19, 9);
+            gfxFrame(x, y, 19, 9, true);
 
-        if (zoom_cursor <= 2) {
-          // trigmap & clock multiplier
-          const int io_chan = zoom_slot * 2 + zoom_cursor - 1;
-          const int mult = HS::clock_m.GetMultiply(io_chan);
+            if (zoom_cursor <= ZOOM_TRIG2) {
+              // trigmap & clock multiplier
+              const int io_chan = zoom_slot * 2 + zoom_cursor - ZOOM_TRIG1;
+              const int mult = HS::clock_m.GetMultiply(io_chan);
 
-          graphics.clearRect(x, y - 9, 36, 8);
-          graphics.drawBitmap8(x, y - 9, 8, RIGHT_ICON);
-          graphics.drawBitmap8(x + 8, y - 9, 8, CLOCK_ICON);
-          graphics.setPrintPos(x + 16, y - 9);
-          graphics.print((mult >= 0) ? "x" : "/");
-          graphics.print((mult >= 0) ? mult : 1 - mult);
-        }
-        if (zoom_cursor >= 5) {
-          gfxIcon(x + 18, y + 1, DOWN_ICON, true);
+              graphics.clearRect(x, y - 9, 36, 8);
+              graphics.drawBitmap8(x, y - 9, 8, RIGHT_ICON);
+              graphics.drawBitmap8(x + 8, y - 9, 8, CLOCK_ICON);
+              graphics.setPrintPos(x + 16, y - 9);
+              graphics.print((mult >= 0) ? "x" : "/");
+              graphics.print((mult >= 0) ? mult : 1 - mult);
+            }
+            if (zoom_cursor >= ZOOM_OUT1) {
+              gfxIcon(x + 18, y + 1, DOWN_ICON, true);
 
-          graphics.clearRect(0, y + 10, 127, 20);
-          gfxPrint(x, y+10, "Slew=");
-          gfxPrint(HS::frame.output_slew[zoom_slot*2 + zoom_cursor-5]);
-          gfxPrint("%");
+              graphics.clearRect(0, y + 10, 127, 20);
+              gfxPrint(x, y+10, "Slew=");
+              gfxPrint(HS::frame.output_slew[zoom_slot*2 + zoom_cursor-ZOOM_OUT1]);
+              gfxPrint("%");
 
-          const int att = Atten(HS::frame.output_atten[zoom_slot*2 + zoom_cursor-5]);
-          gfxPrint(x, y+20, "Lvl=");
-          if (att < 0) gfxPrint("-");
-          graphics.printf("%d.%d%%", abs(att) / 10, abs(att) % 10);
-        }
-      } else {
-        if (CursorBlink()) {
-          const int x = 18 + 64*((zoom_cursor-1)%2);
-          const int y = 14 + 10*((zoom_cursor-1)/2);
-          gfxIcon(x, y, LEFT_ICON, true);
-        }
+              const int att = Atten(HS::frame.output_atten[zoom_slot*2 + zoom_cursor-ZOOM_OUT1]);
+              gfxPrint(x, y+20, "Lvl=");
+              if (att < 0) gfxPrint("-");
+              graphics.printf("%d.%d%%", abs(att) / 10, abs(att) % 10);
+            }
+          } else {
+            if (CursorBlink()) {
+              const int x = 18 + 64*((zoom_cursor-ZOOM_TRIG1)%2);
+              const int y = 14 + 10*((zoom_cursor-ZOOM_TRIG1)/2);
+              gfxIcon(x, y, LEFT_ICON, true);
+            }
+          }
+          break;
       }
 
       gfxDisplayInputMapEditor();
@@ -831,6 +845,42 @@ public:
         }
     }
 
+    void AppletRestart(HEM_SIDE slot) {
+      ForEachChannel(ch) {
+        const int chan = ch + slot * 2;
+        clock_m.SetMultiply(0, chan);
+        HS::trigmap[chan].SetGateInput(chan % 4);
+        HS::trigmap[chan].Reset(true);
+        HS::cvmap[chan].SetInput(chan);
+        HS::cvmap[chan].SetAtten(60);
+        HS::frame.output_slew[chan] = 0;
+        HS::frame.output_atten[chan] = 60;
+        HS::frame.clockoutskip[chan] = 0;
+        HS::frame.clockinskip[chan] = 0;
+      }
+      active_applet[slot]->Restart();
+      HS::PokePopup(HS::MESSAGE_POPUP, "Applet Reset!");
+    }
+    void AppletCopy(HEM_SIDE slot) {
+      copy_src = slot;
+      HS::PokePopup(HS::MESSAGE_POPUP, "Applet Copied!");
+    }
+    void AppletPaste(int slot) {
+      if (slot == copy_src || copy_src < 0 || copy_src > RIGHT2_HEMISPHERE) return;
+      SetApplet(HEM_SIDE(slot), active_applet_index[copy_src]);
+      active_applet[slot]->OnDataReceive(active_applet[copy_src]->OnDataRequest());
+      ForEachChannel(ch) {
+        const int dest = ch + slot * 2;
+        const int src = ch + copy_src * 2;
+        HS::frame.output_slew[dest] = HS::frame.output_slew[src];
+        HS::frame.output_atten[dest] = HS::frame.output_atten[src];
+        HS::frame.clockoutskip[dest] = HS::frame.clockoutskip[src];
+        HS::frame.clockinskip[dest] = HS::frame.clockinskip[src];
+      }
+      // TODO: input mappings? clock settings?
+      HS::PokePopup(HS::MESSAGE_POPUP, "Applet Pasted!");
+    }
+
     // always act-on-press for encoder
     FLASHMEM void DelegateEncoderPush(const UI::Event &event) {
         int h = (event.control == OC::CONTROL_BUTTON_L) ? LEFT_HEMISPHERE : RIGHT_HEMISPHERE;
@@ -850,7 +900,19 @@ public:
         }
         if (view_state == APPLET_CONFIG) {
           switch (zoom_cursor) {
-            case 0:
+            case ZOOM_RESET:
+              AppletRestart(zoom_slot);
+              ExitFullScreen();
+              break;
+            case ZOOM_COPY:
+              AppletCopy(zoom_slot);
+              ExitFullScreen();
+              break;
+            case ZOOM_PASTE:
+              AppletPaste(zoom_slot);
+              ExitFullScreen();
+              break;
+            case ZOOM_PICK_APPLET:
               if (zoom_slot == select_mode) {
                 SetApplet(zoom_slot, next_applet_index[zoom_slot]);
                 ExitFullScreen();
@@ -858,24 +920,24 @@ public:
                 select_mode = zoom_slot;
               break;
             //// 0=select; 1,2=trigmap; 3,4=cvmap; 5,6=outmode
-            case 3:
-            case 4:
+            case ZOOM_CV1:
+            case ZOOM_CV2:
               if (CheckEditInputMapPress(
                     zoom_cursor,
-                    IndexedInput(3, cvmap[zoom_slot*2]),
-                    IndexedInput(4, cvmap[zoom_slot*2+1])
+                    IndexedInput(ZOOM_CV1, cvmap[zoom_slot*2]),
+                    IndexedInput(ZOOM_CV2, cvmap[zoom_slot*2+1])
                   ))
                 break;
-            case 1:
-            case 2:
+            case ZOOM_TRIG1:
+            case ZOOM_TRIG2:
               if (h == RIGHT_HEMISPHERE && CheckEditInputMapPress(
                     zoom_cursor,
-                    IndexedInput(1, trigmap[zoom_slot*2]),
-                    IndexedInput(2, trigmap[zoom_slot*2+1])
+                    IndexedInput(ZOOM_TRIG1, trigmap[zoom_slot*2]),
+                    IndexedInput(ZOOM_TRIG2, trigmap[zoom_slot*2+1])
                   ))
                 break;
-            case 5:
-            case 6:
+            case ZOOM_OUT1:
+            case ZOOM_OUT2:
             default:
               isEditing = !isEditing;
               break;
@@ -997,34 +1059,34 @@ public:
             else if (isEditing) { // enc changes value
               switch (zoom_cursor)
               {
-                case 1:
-                case 2:
+                case ZOOM_TRIG1:
+                case ZOOM_TRIG2:
                 {
-                  const int chan = zoom_slot*2 + zoom_cursor - 1;
+                  const int chan = zoom_slot*2 + zoom_cursor - ZOOM_TRIG1;
                   if (h == LEFT_HEMISPHERE) {
                     clock_m.SetMultiply(clock_m.GetMultiply(chan) + increment, chan);
                   } else if (!EditSelectedInputMap(increment))
                     HS::trigmap[chan].ChangeSource(increment);
                   break;
                 }
-                case 3:
-                case 4:
+                case ZOOM_CV1:
+                case ZOOM_CV2:
                   if (!EditSelectedInputMap(increment))
-                    HS::cvmap[zoom_slot*2 + zoom_cursor - 3].ChangeSource(increment);
+                    HS::cvmap[zoom_slot*2 + zoom_cursor - ZOOM_CV1].ChangeSource(increment);
                   break;
-                case 5:
-                case 6:
+                case ZOOM_OUT1:
+                case ZOOM_OUT2:
                   if (h == LEFT_HEMISPHERE)
-                    HS::frame.NudgeAtten(zoom_slot*2 + zoom_cursor - 5, increment);
+                    HS::frame.NudgeAtten(zoom_slot*2 + zoom_cursor - ZOOM_OUT1, increment);
                   else
-                    HS::frame.NudgeSlew(zoom_slot*2 + zoom_cursor - 5, increment);
+                    HS::frame.NudgeSlew(zoom_slot*2 + zoom_cursor - ZOOM_OUT1, increment);
                   break;
                 default:
                   isEditing = false;
                   break;
               }
             } else { // enc moves cursor
-              zoom_cursor = constrain(zoom_cursor + increment, 0, 6);
+              zoom_cursor = constrain(zoom_cursor + increment, 0, ZOOM_COUNT - 1);
               ResetCursor();
             }
         } else if (event.mask & (OC::CONTROL_BUTTON_X | OC::CONTROL_BUTTON_Y)) {
@@ -1112,6 +1174,7 @@ private:
     uint8_t bank_num = 0;
     int queued_preset = -1;
     int preset_cursor = 0;
+    int copy_src = -1;
     HemisphereApplet *active_applet[4]; // Pointers to actual applets
     int active_applet_index[4]; // Indexes to applets
                       // Left side: 0,2
@@ -1123,7 +1186,7 @@ private:
 
     int select_mode = -1;
     HEM_SIDE zoom_slot; // Which of the hemispheres (if any) is in fullscreen/help mode
-    int zoom_cursor; // 0=select; 1,2=trigmap; 3,4=cvmap; 5,6=outmode
+    int zoom_cursor; // QuadZoomCursor
     uint32_t click_tick; // Measure time between clicks for double-click
     int first_click; // The first button pushed of a double-click set, to see if the same one is pressed
 
@@ -1147,6 +1210,16 @@ private:
     };
     QuadrantsView view_state = APPLETS;
     bool clock_overlay = false;
+
+    enum QuadZoomCursor {
+      ZOOM_RESET, ZOOM_COPY, ZOOM_PASTE,
+      ZOOM_PICK_APPLET,
+      ZOOM_TRIG1, ZOOM_TRIG2,
+      ZOOM_CV1, ZOOM_CV2,
+      ZOOM_OUT1, ZOOM_OUT2,
+
+      ZOOM_COUNT
+    };
 
     enum QuadrantsConfigPage {
       HIDE_CONFIG,

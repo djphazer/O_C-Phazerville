@@ -123,6 +123,11 @@ public:
         }
     }
 
+    void Restart() {
+      Unload();
+      Start();
+    }
+
     // Arbitrary applet data blobs, key format:
     // 5-bit preset ID
     // 3-bit HEM_SIDE slot ID - assumes no more than 8 applet slots
@@ -411,7 +416,6 @@ protected:
     void AllowRestart() {
         applet_started = 0;
     }
-
 
     /* ADC Lag: There is a small delay between when a digital input can be read and when an ADC can be
      * read. The ADC value lags behind a bit in time. So StartADCLag() and EndADCLag() are used to
