@@ -157,11 +157,9 @@ public:
       }
 
       if (forcemenu || menutimer[side] < MENU_TIMEOUT) {
-        int y = cursor[side] * 10 + 14;
+        const int x = IsStereo(cursor[side]) && state[1 - side] != EDIT_APPLET ? 32 : 64 * side;
+        const int y = cursor[side] * 10 + 14;
         if (state[side] == SWITCH_APPLET) {
-          int x = IsStereo(cursor[side]) && state[1 - side] != EDIT_APPLET
-            ? 32
-            : 64 * side;
           gfxInvert(x, y, 64, 9);
         } else {
           gfxIcon(120 * side, y + 1, side ? LEFT_ICON : RIGHT_ICON);
@@ -191,12 +189,12 @@ public:
     if (event.type == UI::EVENT_BUTTON_PRESS) {
       switch (event.control) {
         case OC::CONTROL_BUTTON_A:
-          if (MOVE_CURSOR == state[0]) return true;
+          if (MOVE_CURSOR == state[0]) { copy_src = -1; return true; }
           state[0] = MOVE_CURSOR;
           menutimer[0] = 0;
           break;
         case OC::CONTROL_BUTTON_B:
-          if (MOVE_CURSOR == state[1]) return true;
+          if (MOVE_CURSOR == state[1]) { copy_src = -1; return true; }
           state[1] = MOVE_CURSOR;
           menutimer[1] = 0;
           break;
@@ -237,21 +235,58 @@ public:
     }
   }
 
+  void Copy(HEM_SIDE side) {
+    const int c = cursor[side];
+    copy_src = c + side * Slots;
+  }
+  void Paste(HEM_SIDE side) {
+    const int c = cursor[side];
+    const int copy_slot = copy_src % Slots;
+    if (copy_src >= 0 && copy_src < Slots * 2 && copy_src != (c + Slots * side)) {
+      const bool s = IsStereo(c);
+      if (s == IsStereo(copy_slot)) {
+        array<uint64_t, APPLET_CONFIG_SIZE> data = {0};
+        if (s) {
+          ChangeStereoApplet(side, c, selected_stereo_applets[copy_slot]);
+          get_selected_stereo_applet(copy_slot).OnDataRequest(data);
+          get_selected_stereo_applet(c).OnDataReceive(data);
+        } else {
+          ChangeMonoApplet(side, c, selected_mono_applets[copy_src >= Slots][copy_slot]);
+          get_selected_mono_applet(HEM_SIDE(copy_src >= Slots), copy_slot).OnDataRequest(data);
+          get_selected_mono_applet(side, c).OnDataReceive(data);
+        }
+      }
+    }
+    copy_src = -1;
+  }
+  void Reset(HEM_SIDE side) {
+    const int c = cursor[side];
+    // TODO
+  }
+
   FLASHMEM void HandleEncoderButtonEvent(const UI::Event& event) {
-    if ((event.type == UI::EVENT_BUTTON_DOWN) &&
-        event.mask == (OC::CONTROL_BUTTON_L | OC::CONTROL_BUTTON_R)) {
-      if (cursor[0] == cursor[1]) {
+    const HEM_SIDE side = (event.control == OC::CONTROL_BUTTON_L) ? LEFT_HEMISPHERE : RIGHT_HEMISPHERE;
+    if (event.type == UI::EVENT_BUTTON_DOWN) {
+      if (event.mask == (OC::CONTROL_BUTTON_L | OC::CONTROL_BUTTON_R) && cursor[0] == cursor[1]) {
         int c = cursor[0];
         stereo ^= 1 << c;
-
         SwapMonoStereo(c);
+        event.IgnoreRelease();
       }
-      // Prevent press detection when doing a button combo
-      event.IgnoreRelease();
+      if (copy_src >= 0) {
+        Paste(side);
+        event.IgnoreRelease();
+      }
     }
     if (event.type == UI::EVENT_BUTTON_PRESS) {
       if (event.control == OC::CONTROL_BUTTON_L) HandleEncoderPress(LEFT_HEMISPHERE);
       if (event.control == OC::CONTROL_BUTTON_R) HandleEncoderPress(RIGHT_HEMISPHERE);
+    }
+    if (event.type == UI::EVENT_BUTTON_LONG_PRESS) {
+      if (state[side] != EDIT_APPLET) {
+        Copy(side);
+        // TODO: submenu? Reset to defaults?
+      }
     }
   }
 
@@ -542,14 +577,12 @@ private:
   array<array<int, Slots>, 2> selected_mono_applets;
   array<int, Slots> selected_stereo_applets;
 
+  int copy_src = -1;
+
   array<array<AudioConnection_F32, Slots + 1>, 2> conns;
   array<array<AudioAnalyzePeakF32, Slots + 1>, 2> peaks;
   array<array<AudioConnection_F32, Slots + 1>, 2> peak_conns;
   array<array<float, Slots + 1>, 2> lpf_peak_db;
-
-  size_t total, user, free;
-
-  uint32_t last_update = 0;
 
   int16_t mem_percent = 0;
   int16_t cpu_percent = 0;
@@ -658,17 +691,18 @@ private:
   }
 
   FLASHMEM void print_applet_line(int slot) {
-    int y = 15 + 10 * slot;
+    const int y = 15 + 10 * slot;
     if (IsStereo(slot)) {
-      // TODO: grab from constexpr list of names instead of instantiating the applet
       const char* name = get_listed_stereo_applet(slot);
       const int l = static_cast<int>(strlen(name));
       if (state[0] != EDIT_APPLET && state[1] != EDIT_APPLET) {
         gfxPrint(64 - l * 3, y, name);
+        if (slot == copy_src % Slots) { gfxFrame(32, y, 64, 9, true); }
       } else {
         ForEachSide(side) {
           if (state[side] != EDIT_APPLET && cursor[1 - side] != slot) {
             gfxPrint(64 - (1 - side) * (1 + l * 6), y, name);
+            if (slot == copy_src % Slots) { gfxFrame(64 * side, y, 64, 9, true); }
           }
         }
       }
@@ -678,6 +712,8 @@ private:
           const char* name = get_listed_mono_applet(side, slot);
           const int l = static_cast<int>(strlen(name));
           gfxPrint(8 + side * (110 - l * 6), y, name);
+          // dotted frame for applet Copy
+          if ((slot + Slots * side) == copy_src) { gfxFrame(64 * side, y, 64, 9, true); }
         }
       }
     }
