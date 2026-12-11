@@ -52,17 +52,13 @@ public:
           PatchCableF32(InputF32(), ch, limiter, ch);
           PatchCableF32(limiter, ch, OutputF32(), ch);
         }
-        alloc_ok = true;
     }
 
     void Unload() override {
-        alloc_ok = false;
         AllowRestart();
     }
 
     void Controller() override {
-        if (!alloc_ok) return;
-
         // Apply CV Modulations
         float eff_ceil_db = limiter_ceiling_values[ceiling_idx];
         if (ceil_cv.enabled() || ceil_cv2.enabled()) {
@@ -94,11 +90,6 @@ public:
 
     void View() final;
     void mainview() {
-        if (!alloc_ok) {
-            gfxPrint(1, 15, "Out of RAM!");
-            return;
-        }
-
         int gr = limiter.getGainReductionDb() * 10;
         int peak_gr = limiter.getPeakGainReductionDb() * 10;
 
@@ -338,7 +329,6 @@ private:
     int8_t release_idx = 2; // Default: 50 ms
     int8_t knee_idx = 0;    // Default: Hard brickwall
     bool bypassed = false;
-    bool alloc_ok = false;
 
     CVInputMap ceil_cv;
     CVInputMap ceil_cv2;
