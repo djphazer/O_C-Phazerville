@@ -255,6 +255,7 @@ public:
           get_selected_mono_applet(HEM_SIDE(copy_src >= Slots), copy_slot).OnDataRequest(data);
           get_selected_mono_applet(side, c).OnDataReceive(data);
         }
+        HS::PokePopup(HS::MESSAGE_POPUP, "Applet Copied!");
       }
     }
     copy_src = -1;
@@ -695,14 +696,15 @@ private:
     if (IsStereo(slot)) {
       const char* name = get_listed_stereo_applet(slot);
       const int l = static_cast<int>(strlen(name));
+      const bool copied = copy_src >= 0 && slot == copy_src % Slots;
       if (state[0] != EDIT_APPLET && state[1] != EDIT_APPLET) {
         gfxPrint(64 - l * 3, y, name);
-        if (slot == copy_src % Slots) { gfxFrame(32, y, 64, 9, true); }
+        if (copied) { gfxFrame(32, y-1, 64, 10, true); }
       } else {
         ForEachSide(side) {
           if (state[side] != EDIT_APPLET && cursor[1 - side] != slot) {
             gfxPrint(64 - (1 - side) * (1 + l * 6), y, name);
-            if (slot == copy_src % Slots) { gfxFrame(64 * side, y, 64, 9, true); }
+            if (copied) { gfxFrame(64 * side, y-1, 64, 10, true); }
           }
         }
       }
@@ -711,9 +713,10 @@ private:
         if (state[side] != EDIT_APPLET) {
           const char* name = get_listed_mono_applet(side, slot);
           const int l = static_cast<int>(strlen(name));
+          const bool copied = (slot + Slots * side) == copy_src;
           gfxPrint(8 + side * (110 - l * 6), y, name);
           // dotted frame for applet Copy
-          if ((slot + Slots * side) == copy_src) { gfxFrame(64 * side, y, 64, 9, true); }
+          if (copied) { gfxFrame(64 * side, y-1, 64, 10, true); }
         }
       }
     }
