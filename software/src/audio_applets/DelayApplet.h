@@ -16,7 +16,7 @@ public:
   }
   void Start() {
     for (int ch = 0; ch < Channels(); ch++) {
-      channels[ch] = new DelayChannel();
+      if (!channels[ch]) channels[ch] = new DelayChannel();
       if (!channels[ch]) {
         HS::PokePopup(HS::ERROR_POPUP, "Delay: no channels!");
         return;
