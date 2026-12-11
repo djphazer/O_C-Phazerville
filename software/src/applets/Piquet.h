@@ -30,7 +30,7 @@ public:
     static constexpr int LENGTH_DEFAULT = 3;
     static constexpr int LENGTH_MAX = 6;
     static constexpr int DISPLAY_HEIGHT = 32;
-    static constexpr int PARAM_X = 9;
+    static constexpr int PARAM_X = 10;
     static constexpr int PARAM_Y = 20;
     static constexpr uint8_t MAX_TRIGGER_QUEUE = 4;
 
@@ -103,7 +103,6 @@ public:
     enum Cursor : uint8_t {
       CURSOR_CHANNEL,
       CURSOR_LENGTH,
-      CURSOR_ENVELOPE,
       CURSOR_TYPE,
       CURSOR_LOOP_MODE,
       CURSOR_ATTACK,
@@ -306,31 +305,38 @@ public:
     void OnEncoderMove(int direction);
 
     void OnButtonPress() {
-      CursorToggle();
+      RestoreStageLength();
+
+      if (cursor == CURSOR_CHANNEL) {
+        selected_channel = 1 - selected_channel;
+      } else {
+        CursorToggle();
+        RestoreStageLength();
+      }
+
+      SetLabel(cursor_label());
+      SetAux(StageAuxAvailable());
     }
 
-    void AuxButton() {
-      const EnvType old_type = static_cast<EnvType>(channels[selected_channel].type);
-      const int stage_index = cursor_stage_index(cursor, old_type);
-      const bool shape_cursor =
-        cursor == CURSOR_ATTACK_SHAPE ||
-        cursor == CURSOR_DECAY_SHAPE ||
-        cursor == CURSOR_RELEASE_SHAPE;
-
-      selected_channel = 1 - selected_channel;
-      const EnvType new_type = static_cast<EnvType>(channels[selected_channel].type);
-
-      if (cursor == CURSOR_LOOP_MODE &&
-          !cursor_visible_for_type(cursor, new_type)) {
-        cursor = CURSOR_ATTACK;
-        parameter_navigation = false;
+    void AuxButton() override {
+      if (!StageAuxAvailable()) {
+        CancelEdit();
+        RestoreStageLength();
+        SetAux(false);
+        return;
       }
 
-      // Preserve the same parameter when available.
-      // Otherwise fall back to the corresponding stage position.
-      if (stage_index >= 0 && cursor_stage_index(cursor, new_type) < 0) {
-        cursor = cursor_for_stage_index(stage_index, new_type, shape_cursor);
-      }
+      const EnvType type =
+          static_cast<EnvType>(channels[selected_channel].type);
+      const int stage = cursor_stage_index(cursor, type);
+      const StageInfo& info = stage_map(type)[stage];
+
+      cursor = cursor == info.cursor
+          ? info.shape_cursor : info.cursor;
+
+      ResetCursor();
+      SetLabel(cursor_label());
+      SetAux(true);
     }
 
     uint64_t OnDataRequest();
@@ -345,42 +351,39 @@ protected:
       help[HELP_CV2] = "CV Mod2";
       help[HELP_OUT1] = "Env 1";
       help[HELP_OUT2] = "Env 2";
-      help[HELP_EXTRA1] = "Btn: Edit";
-      help[HELP_EXTRA2] = "Aux: Chan";
+      help[HELP_EXTRA2] = "AUX: Length/Shape";
     }
 
 private:
     int selected_channel = 0;
     int cursor = CURSOR_CHANNEL;
-    bool parameter_navigation = false;
     Channel channels[NUM_CHANNELS];
 
     struct StageInfo {
       uint8_t cursor;
       uint8_t shape_cursor;
       uint8_t segment_start;
-      bool has_shape;
     };
 
     static const StageInfo* stage_map(EnvType type) {
       static const StageInfo map[3][STAGE_RELEASE + 1] = {
         { // AD / L-AD
-          {CURSOR_ATTACK, CURSOR_ATTACK_SHAPE, 0, true},
-          {CURSOR_DECAY, CURSOR_DECAY_SHAPE, 1, true},
-          {CURSOR_COUNT, CURSOR_COUNT, 0, false},
-          {CURSOR_COUNT, CURSOR_COUNT, 0, false}
+          {CURSOR_ATTACK, CURSOR_ATTACK_SHAPE, 0},
+          {CURSOR_DECAY, CURSOR_DECAY_SHAPE, 1},
+          {CURSOR_COUNT, CURSOR_COUNT, 0},
+          {CURSOR_COUNT, CURSOR_COUNT, 0}
         },
         { // ADR / ADSR / L-ADR
-          {CURSOR_ATTACK, CURSOR_ATTACK_SHAPE, 0, true},
-          {CURSOR_DECAY, CURSOR_DECAY_SHAPE, 1, true},
-          {CURSOR_SUSTAIN, CURSOR_COUNT, 2, false},
-          {CURSOR_RELEASE, CURSOR_RELEASE_SHAPE, 3, true}
+          {CURSOR_ATTACK, CURSOR_ATTACK_SHAPE, 0},
+          {CURSOR_DECAY, CURSOR_DECAY_SHAPE, 1},
+          {CURSOR_SUSTAIN, CURSOR_COUNT, 2},
+          {CURSOR_RELEASE, CURSOR_RELEASE_SHAPE, 3}
         },
         { // AR
-          {CURSOR_ATTACK, CURSOR_ATTACK_SHAPE, 0, true},
-          {CURSOR_RELEASE, CURSOR_RELEASE_SHAPE, 2, true},
-          {CURSOR_COUNT, CURSOR_COUNT, 0, false},
-          {CURSOR_COUNT, CURSOR_COUNT, 0, false}
+          {CURSOR_ATTACK, CURSOR_ATTACK_SHAPE, 0},
+          {CURSOR_RELEASE, CURSOR_RELEASE_SHAPE, 2},
+          {CURSOR_COUNT, CURSOR_COUNT, 0},
+          {CURSOR_COUNT, CURSOR_COUNT, 0}
         }
       };
 
@@ -405,7 +408,7 @@ private:
         if (item == stages[i].cursor) return true;
         if (stages[i].shape_cursor != CURSOR_COUNT &&
             item == stages[i].shape_cursor)
-          return stages[i].has_shape;
+          return true;
       }
 
       // Unmatched stages and shapes are unavailable.
@@ -468,101 +471,84 @@ private:
       return -1;
     }
 
-    int cursor_for_stage_index(int index, EnvType type, bool shape) const {
+    int cursor_for_stage_index(int index, EnvType type) const {
       index = constrain(index, 0, stage_count(type) - 1);
-      const StageInfo& stage = stage_map(type)[index];
-      return shape && stage.has_shape
-          ? stage.shape_cursor : stage.cursor;
+      return stage_map(type)[index].cursor;
+    }
+
+    bool StageAuxAvailable() const {
+      if (!EditMode()) return false;
+
+      const EnvType type =
+          static_cast<EnvType>(channels[selected_channel].type);
+      const int stage = cursor_stage_index(cursor, type);
+
+      return stage >= 0 && stage_map(type)[stage].shape_cursor != CURSOR_COUNT;
+    }
+
+    void RestoreStageLength() {
+      if (EditMode()) return;
+
+      switch (cursor) {
+        case CURSOR_ATTACK_SHAPE:
+          cursor = CURSOR_ATTACK;
+          break;
+        case CURSOR_DECAY_SHAPE:
+          cursor = CURSOR_DECAY;
+          break;
+        case CURSOR_RELEASE_SHAPE:
+          cursor = CURSOR_RELEASE;
+          break;
+        default:
+          break;
+      }
     }
 
     int next_visible_cursor(int current, int direction, EnvType type) {
-      if (current == CURSOR_CHANNEL) {
-        parameter_navigation = false;
+      const bool looping =
+          type == ENV_LOOP_AD || type == ENV_LOOP_ADR;
+
+      if (current == CURSOR_CHANNEL)
         return direction > 0 ? CURSOR_TYPE : CURSOR_CHANNEL;
-      }
+
       if (current == CURSOR_TYPE) {
-        parameter_navigation = false;
         if (direction < 0) return CURSOR_CHANNEL;
-        if (type == ENV_LOOP_AD || type == ENV_LOOP_ADR)
-          return CURSOR_LOOP_MODE;
-        return CURSOR_LENGTH;
+        return looping ? CURSOR_LOOP_MODE : CURSOR_LENGTH;
       }
-      if (current == CURSOR_LENGTH) {
-        parameter_navigation = false;
-        if (direction < 0) {
-          if (type == ENV_LOOP_AD || type == ENV_LOOP_ADR)
-            return CURSOR_LOOP_MODE;
-          return CURSOR_TYPE;
-        }
-        return cursor_for_stage_index(0, type, false);
-      }
-      if (current == CURSOR_LOOP_MODE) {
-        parameter_navigation = false;
+
+      if (current == CURSOR_LOOP_MODE)
         return direction < 0 ? CURSOR_TYPE : CURSOR_LENGTH;
-      }
-      if (current == CURSOR_ENVELOPE) {
-        parameter_navigation = false;
-        return direction < 0 ? CURSOR_CHANNEL : CURSOR_TYPE;
+
+      if (current == CURSOR_LENGTH) {
+        if (direction < 0)
+          return looping ? CURSOR_LOOP_MODE : CURSOR_TYPE;
+        return cursor_for_stage_index(0, type);
       }
 
-      if (parameter_navigation) {
-        if (current == CURSOR_DELAY_MODE && direction < 0) {
-          parameter_navigation = false;
-          return cursor_for_stage_index(stage_count(type) - 1, type, true);
-        }
+      if (current >= CURSOR_DELAY_MODE) {
+        if (current == CURSOR_DELAY_MODE && direction < 0)
+          return cursor_for_stage_index(
+              stage_count(type) - 1, type);
 
-        int next = current;
-        while (true) {
-          next += direction;
-          if (next < CURSOR_DELAY_MODE || next >= CURSOR_COUNT)
-            return current;
-          if (cursor_visible_for_type(next, type))
-            return next;
-        }
+        const int next = current + direction;
+        return next >= CURSOR_DELAY_MODE && next < CURSOR_COUNT
+            ? next : current;
       }
 
       const int stage = cursor_stage_index(current, type);
-      if (stage < 0) {
-        parameter_navigation = true;
-        return current;
-      }
-
-      const bool is_shape =
-          current == CURSOR_ATTACK_SHAPE ||
-          current == CURSOR_DECAY_SHAPE ||
-          current == CURSOR_RELEASE_SHAPE;
+      if (stage < 0) return current;
 
       if (direction > 0) {
-        if (!is_shape) {
-          const int shape_cursor = cursor_for_stage_index(stage, type, true);
-          if (shape_cursor != current &&
-              cursor_visible_for_type(shape_cursor, type))
-            return shape_cursor;
-        }
-
         if (stage + 1 < stage_count(type))
-          return cursor_for_stage_index(stage + 1, type, false);
-
-        parameter_navigation = true;
+          return cursor_for_stage_index(stage + 1, type);
         return CURSOR_DELAY_MODE;
       }
 
-      if (is_shape)
-        return cursor_for_stage_index(stage, type, false);
+      if (stage == 0) return CURSOR_LENGTH;
 
-      if (stage == 0) {
-        parameter_navigation = false;
-        return CURSOR_LENGTH;
-      }
-
-      const int previous_shape =
-          cursor_for_stage_index(stage - 1, type, true);
-      if (previous_shape != cursor_for_stage_index(stage - 1, type, false) &&
-          cursor_visible_for_type(previous_shape, type))
-        return previous_shape;
-
-      return cursor_for_stage_index(stage - 1, type, false);
+      return cursor_for_stage_index(stage - 1, type);
     }
+
     static int StageTicks(uint8_t value) {
       return HS::kShapeExponential[value] >> 2;
     }
@@ -769,11 +755,9 @@ private:
     static const char* shape_name(uint8_t s);
 
     void DrawIndicators();
+    void DrawChannelSelector(int channel, int x_offset = 0);
     void DrawParamRow(int x_offset = 0);
     const char* cursor_display_label() const;
-    static int numeric_text_width(int value);
-    static int text_width(const char* value, int max_width);
-    int cursor_value_width(const Channel &c) const;
     void DrawEnvelope(int channel, int x_offset, bool absolute_coordinates);
     const char* cursor_label() const;
 
@@ -872,22 +856,19 @@ void FLASHMEM Piquet::Controller() {
 
 
 void FLASHMEM Piquet::View() {
-      if (EditMode() || cursor < CURSOR_ATTACK_SHAPE ||
-          cursor == CURSOR_ATTACK_SHAPE ||
-          cursor == CURSOR_DECAY_SHAPE ||
-          cursor == CURSOR_RELEASE_SHAPE) SetLabel(cursor_label());
+      RestoreStageLength();
+      if (EditMode() || cursor < CURSOR_DELAY_MODE) SetLabel(cursor_label());
       else SetLabel("");
       DrawIndicators();
       DrawEnvelope(selected_channel, 0, false);
-      if (cursor == CURSOR_TYPE || cursor == CURSOR_LOOP_MODE)
-        gfxFrame(0, PARAM_Y + 9, 64, 35);
       DrawParamRow();
-      SetAux(true);
+      SetAux(StageAuxAvailable());
 }
 
 // Draw both envelopes side by side, with the selected channel's controls
 // and parameter row kept on that channel's side of the fullscreen display.
 void FLASHMEM Piquet::DrawFullScreen() {
+  RestoreStageLength();
   // Draw fullscreen waveforms in absolute screen coordinates.
   for (int ch = 0; ch < NUM_CHANNELS; ++ch) {
     DrawEnvelope(ch, ch * 64, true);
@@ -902,30 +883,13 @@ void FLASHMEM Piquet::DrawFullScreen() {
 
     // Output meter and channel label.
     gfxRect(meter_x, 14, w, 2);
-    gfxPrint(channel_x, PARAM_Y, OutputLabel(ch));
-
-    if (ch == selected_channel &&
-        cursor == CURSOR_CHANNEL && EditMode()) {
-      gfxFrame(channel_x, PARAM_Y - 1, 8, 11);
-    } else {
-      gfxInvert(channel_x, PARAM_Y - 1, 7, 9);
-    }
+    DrawChannelSelector(ch, channel_x);
   }
 
   const int channel_x = selected_channel * 64 + x_offset;
 
-  if (cursor == CURSOR_CHANNEL) {
-    gfxIcon(channel_x + PARAM_X, PARAM_Y, LEFT_ICON);
-  } else if (cursor == CURSOR_LENGTH) {
-    gfxIcon(channel_x + PARAM_X + 21, PARAM_Y, RIGHT_ICON);
-  }
-
-  if (cursor == CURSOR_TYPE || cursor == CURSOR_LOOP_MODE) {
-    gfxFrame(channel_x, PARAM_Y + 9, 64, 35);
-  }
-
   DrawParamRow(channel_x);
-  SetAux(true);
+  SetAux(StageAuxAvailable());
 }
 
 void FLASHMEM Piquet::OnEncoderMove(int direction) {
@@ -933,11 +897,6 @@ void FLASHMEM Piquet::OnEncoderMove(int direction) {
         cursor = next_visible_cursor(cursor, direction, static_cast<EnvType>(channels[selected_channel].type));
 
         SetLabel(cursor_label());
-        return;
-      }
-
-      if (cursor == CURSOR_CHANNEL) {
-        selected_channel = constrain(selected_channel + direction, 0, NUM_CHANNELS - 1);
         return;
       }
 
@@ -998,25 +957,24 @@ void FLASHMEM Piquet::OnEncoderMove(int direction) {
       }
 }
 
+void FLASHMEM Piquet::DrawChannelSelector(int channel, int x_offset) {
+      gfxPrint(x_offset + 1, PARAM_Y, OutputLabel(channel));
+
+      if (channel == selected_channel && cursor == CURSOR_CHANNEL) {
+        gfxFrame(x_offset, PARAM_Y - 2, 9, 11, true);
+        gfxIcon(x_offset + PARAM_X, PARAM_Y, LEFT_ICON);
+      } else {
+        gfxInvert(x_offset + 1, PARAM_Y - 1, 7, 9);
+      }
+}
+
 void FLASHMEM Piquet::DrawIndicators() {
       ForEachChannel(ch) {
         int w = ProportionCV(ViewOut(ch), 62);
         gfxRect(0, 13 + (ch * 3), w, 2);
       }
 
-      gfxPrint(0, PARAM_Y, OutputLabel(selected_channel));
-
-      if (cursor == CURSOR_CHANNEL && EditMode()) {
-        gfxFrame(0, PARAM_Y - 1, 8, 11);
-      } else {
-        gfxInvert(0, PARAM_Y - 1, 7, 9);
-
-        if (cursor == CURSOR_CHANNEL) {
-          gfxIcon(PARAM_X, PARAM_Y, LEFT_ICON);
-        } else if (cursor == CURSOR_LENGTH) {
-          gfxIcon(PARAM_X + 21, PARAM_Y, RIGHT_ICON);
-        }
-      }
+      DrawChannelSelector(selected_channel);
 }
 
 // Apply the offset to parameter text, icons, and the edit cursor.
@@ -1024,26 +982,38 @@ void FLASHMEM Piquet::DrawParamRow(int x_offset) {
       Channel &c = channels[selected_channel];
       const int param_x = x_offset + PARAM_X;
 
-      if (cursor == CURSOR_CHANNEL ||
-          cursor == CURSOR_TYPE || cursor == CURSOR_LENGTH ||
+      if (cursor == CURSOR_CHANNEL)
+        return;
+
+      if (cursor == CURSOR_TYPE ||
+          cursor == CURSOR_LENGTH ||
           cursor == CURSOR_LOOP_MODE) {
+        const char* value;
+        int value_x;
+
         if (cursor == CURSOR_TYPE) {
-          const char* value = type_name(c.type);
-          const int value_x = param_x;
-          gfxPrint(value_x, PARAM_Y, value);
-          if (EditMode()) gfxInvert(value_x, PARAM_Y - 1, strlen(value) * 6, 9);
-        } else if (cursor == CURSOR_LOOP_MODE) {
-          const char* value = c.loop_mode == LOOP_GATE ? "GTD" : "CON";
-          gfxIcon(param_x, PARAM_Y, LOOP_ICON);
-          gfxPrint(param_x + 10, PARAM_Y, value);
-          if (EditMode()) gfxInvert(param_x + 10, PARAM_Y - 1, strlen(value) * 6, 9);
+          gfxIcon(param_x + 1, PARAM_Y, ENV_ICON);
+          gfxPrint(param_x + 9, PARAM_Y, ":");
+          value_x = param_x + 15;
+          value = type_name(c.type);
+        } else if (cursor == CURSOR_LENGTH) {
+          static const char* length_names[] = {
+            "/8", "/4", "/2", "x1", "x2", "x4", "x8"
+          };
+          gfxPrint(param_x, PARAM_Y, "Time:");
+          value_x = param_x + 30;
+          value = length_names[constrain(
+              c.length_index, 0, LENGTH_MAX)];
+        } else {
+          gfxIcon(param_x + 1, PARAM_Y, LOOP_ICON);
+          gfxPrint(param_x + 9, PARAM_Y, ":");
+          value_x = param_x + 15;
+          value = c.loop_mode == LOOP_GATE ? "GTD" : "CON";
         }
 
-        static const char* length_names[] = {"/8", "/4", "/2", "x1", "x2", "x4", "x8"};
-        gfxIcon(param_x + 32, PARAM_Y, ENV_ICON);
-        gfxPrint(param_x + 41, PARAM_Y, length_names[constrain(c.length_index, 0, LENGTH_MAX)]);
-        if (cursor == CURSOR_LENGTH && EditMode())
-          gfxCursor(param_x + 41, PARAM_Y + 9, 12, 9, cursor_label());
+        gfxStartCursor(value_x, PARAM_Y);
+        gfxPrint(value);
+        gfxEndCursor(EditMode(), false, nullptr, cursor_label());
         return;
       }
 
@@ -1052,7 +1022,7 @@ void FLASHMEM Piquet::DrawParamRow(int x_offset) {
         const char *value = nullptr;
         char eoc_value[4] = "Ch ";
         int value_x;
-        int value_width;
+
 
         switch (cursor) {
           case CURSOR_ATTACK_SHAPE:
@@ -1095,7 +1065,7 @@ void FLASHMEM Piquet::DrawParamRow(int x_offset) {
 
         if (cursor == CURSOR_DELAY) {
           if (!c.trigger_queue.count || (millis() / 250) % 2 == 0)
-            gfxIcon(param_x, PARAM_Y, CLOCK_ICON);
+            gfxIcon(param_x + 1, PARAM_Y, CLOCK_ICON);
           gfxPrint(param_x + 9, PARAM_Y, ":");
           value_x = param_x + 15;
         } else if (cursor == CURSOR_EOC) {
@@ -1108,14 +1078,16 @@ void FLASHMEM Piquet::DrawParamRow(int x_offset) {
           value_x = param_x + static_cast<int>(strlen(label)) * 6;
         }
 
+        gfxStartCursor(value_x, PARAM_Y);
+
         if (cursor == CURSOR_DELAY) {
           const int32_t delay_ms = DelayMilliseconds(c.delay_index);
           if (delay_ms < 1000) {
-            gfxPrint(value_x, PARAM_Y, delay_ms);
+            gfxPrint(delay_ms);
             gfxPrint("ms");
           } else {
             const int hundredths = (delay_ms % 1000) / 10;
-            gfxPrint(value_x, PARAM_Y, delay_ms / 1000);
+            gfxPrint(delay_ms / 1000);
             gfxPrint(".");
             if (hundredths < 10) gfxPrint("0");
             gfxPrint(hundredths);
@@ -1125,25 +1097,14 @@ void FLASHMEM Piquet::DrawParamRow(int x_offset) {
           int level = c.level;
           if (c.cv_map == CVMAP_LEVEL)
             Modulate(level, selected_channel, 0, 255);
-          gfxPrint(value_x, PARAM_Y, Proportion(level, 255, 100));
+          gfxPrint(Proportion(level, 255, 100));
           gfxPrint("%");
         } else if (value) {
-          gfxPrint(value_x, PARAM_Y, value);
+          gfxPrint(value);
         }
 
-        if (cursor == CURSOR_ATTACK_SHAPE ||
-            cursor == CURSOR_DECAY_SHAPE ||
-            cursor == CURSOR_RELEASE_SHAPE) {
-          value_width = text_width(value, 64 - (value_x - x_offset));
-        } else if (cursor == CURSOR_DELAY) {
-          value_width = cursor_value_width(c);
-        } else {
-          value_width = min(cursor_value_width(c), 64 - (value_x - x_offset));
-        }
-
-        if (EditMode()) {
-          gfxCursor(value_x, PARAM_Y + 9, value_width, 9, cursor_display_label());
-        }
+        gfxEndCursor(EditMode(), false, nullptr,
+                     cursor_display_label());
         return;
       }
 
@@ -1153,7 +1114,8 @@ void FLASHMEM Piquet::DrawParamRow(int x_offset) {
 
         gfxPrint(param_x, PARAM_Y, labels[stage]);
         const int duration = stage_display_value(c, stage);
-        gfxPrint(param_x + 12, PARAM_Y, duration < 1000 || stage == STAGE_SUSTAIN
+        gfxStartCursor(param_x + 12, PARAM_Y);
+        gfxPrint(duration < 1000 || stage == STAGE_SUSTAIN
             ? duration : duration / 1000);
         if (stage == STAGE_SUSTAIN) {
           gfxPrint("%");
@@ -1164,10 +1126,7 @@ void FLASHMEM Piquet::DrawParamRow(int x_offset) {
           gfxPrint((duration % 1000) / 100);
           gfxPrint("s");
         }
-      }
-
-      if (cursor >= CURSOR_ATTACK && cursor != CURSOR_LOOP_MODE && EditMode()) {
-        gfxCursor(param_x + 12, PARAM_Y + 9, cursor_value_width(c), 9, cursor_label());
+        gfxEndCursor(EditMode(), false, nullptr, cursor_label());
       }
 }
 
@@ -1177,7 +1136,7 @@ void FLASHMEM Piquet::DrawEnvelope(int channel, int x_offset, bool absolute_coor
       int16_t values[peaks::kPreviewWidth];
       uint16_t segment_starts[16];
       uint16_t loop_points[8];
-      uint16_t current_phase = 0;
+      uint16_t current_phase = 0xffff;
 
       uint16_t width = c.peaks_envelope.RenderPreview(
           values, segment_starts, loop_points, current_phase);
@@ -1186,6 +1145,7 @@ void FLASHMEM Piquet::DrawEnvelope(int channel, int x_offset, bool absolute_coor
       if (width > peaks::kPreviewWidth) width = peaks::kPreviewWidth;
 
       const auto draw_pixel = [&](int x, int y) {
+        --y;
         if (x < x_offset || x >= x_offset + 64 || y < 0 || y >= 64)
           return;
         if (absolute_coordinates) graphics.setPixel(x, y);
@@ -1193,6 +1153,7 @@ void FLASHMEM Piquet::DrawEnvelope(int channel, int x_offset, bool absolute_coor
       };
 
       const auto clear_pixel = [&](int x, int y) {
+        --y;
         if (x >= x_offset && x < x_offset + 64 &&
             y >= 0 && y < 64) {
           if (absolute_coordinates)
@@ -1208,11 +1169,9 @@ void FLASHMEM Piquet::DrawEnvelope(int channel, int x_offset, bool absolute_coor
       };
 
 
-      // Rasterize the envelope contour once. Use the same pixels
-      // for both the contour and its infill.
+      // Rasterize the envelope contour and selected-stage highlight.
       const auto raster_line =
-          [&](int x0, int y0, int x1, int y1, bool fill,
-              int *lower_y = nullptr, bool collect_only = false,
+          [&](int x0, int y0, int x1, int y1,
               int *upper_y = nullptr) {
         int dx = abs(x1 - x0);
         int dy = abs(y1 - y0);
@@ -1232,33 +1191,19 @@ void FLASHMEM Piquet::DrawEnvelope(int channel, int x_offset, bool absolute_coor
         int error = dx >> 1;
         const int ystep = (y1 > y0) ? 1 : -1;
         int y = y0;
-        const int baseline = BottomAlign(0) + 1;
 
         for (int x = x0; x <= x1; ++x) {
           const int px = steep ? y : x;
           const int py = steep ? x : y;
 
-          if ((lower_y || upper_y) &&
+          draw_pixel(px, py);
+          if (upper_y &&
               px >= x_offset && px < x_offset + 64 &&
               py >= 0 && py < 64) {
             const int column = px - x_offset;
-            if (lower_y && py > lower_y[column])
-              lower_y[column] = py;
-            if (upper_y && py < upper_y[column])
+            if (py < upper_y[column])
               upper_y[column] = py;
           }
-
-          if (!collect_only && fill) {
-            const int first_y = std::min(py, baseline);
-            const int last_y = std::max(py, baseline);
-            if (absolute_coordinates)
-              graphics.drawVLine(px, first_y, last_y - first_y + 1);
-            else
-              gfxRect(px, first_y, 1, last_y - first_y + 1);
-          } else if (!collect_only) {
-            draw_pixel(px, py);
-          }
-
           error -= dy;
           if (error < 0) {
             y += ystep;
@@ -1277,8 +1222,7 @@ void FLASHMEM Piquet::DrawEnvelope(int channel, int x_offset, bool absolute_coor
         const int y = BottomAlign(level) + 1;
 
         if (previous_x >= 0) {
-          raster_line(previous_x, previous_y, x, y,
-                  i < current_phase);
+          raster_line(previous_x, previous_y, x, y);
         } else {
           draw_pixel(x, y);
         }
@@ -1322,171 +1266,100 @@ void FLASHMEM Piquet::DrawEnvelope(int channel, int x_offset, bool absolute_coor
 
         if (stage_start < stage_end &&
             stage_end <= width) {
-          // Collect both raster boundaries for the selected stage.
-          int stage_lower_y[64];
+          const uint16_t final_point =
+              stage_end < width ? stage_end : width - 1;
+
+          const auto preview_y = [&](int point) {
+            return BottomAlign(constrain(
+                int(values[point] >> 10),
+                0, DISPLAY_HEIGHT)) + 1;
+          };
+
+          // Clear one pixel around shared stage junctions.
+          const auto clear_junction = [&](uint16_t point) {
+            const int x = preview_x(point);
+            const int y = preview_y(point);
+            for (int dy = -1; dy <= 1; ++dy)
+              for (int dx = -1; dx <= 1; ++dx)
+                clear_pixel(x + dx, y + dy);
+          };
+
+          if (stage > 0)
+            clear_junction(stage_start);
+
+          if (stage < num_stages - 1 && stage_end < width)
+            clear_junction(final_point);
+
+          // Preserve the selected contour and upper highlight.
           int stage_upper_y[64];
-          for (int &y : stage_lower_y) y = -1;
           for (int &y : stage_upper_y) y = 64;
 
           for (uint16_t i = stage_start;
                i < stage_end && i + 1 < width; ++i) {
-            const int x1 = preview_x(i);
-            const int x2 = preview_x(i + 1);
-            const int y1 = BottomAlign(constrain(
-                int(values[i] >> 10), 0, DISPLAY_HEIGHT)) + 1;
-            const int y2 = BottomAlign(constrain(
-                int(values[i + 1] >> 10), 0, DISPLAY_HEIGHT)) + 1;
-            raster_line(x1, y1, x2, y2, false,
-                        stage_lower_y, true, stage_upper_y);
+            raster_line(preview_x(i), preview_y(i),
+                        preview_x(i + 1), preview_y(i + 1),
+                        stage_upper_y);
           }
 
-          const uint16_t final_point =
-              (stage_end < width) ? stage_end : width - 1;
           const int first_column =
               constrain(preview_x(stage_start) - x_offset, 0, 63);
           const int last_column =
               constrain(preview_x(final_point) - x_offset, 0, 63);
 
-          const auto trace_stage_boundary = [&](bool highlight) {
-            const int *boundary =
-                highlight ? stage_upper_y : stage_lower_y;
-            const int side = highlight ? -1 : 1;
+          int previous_y = -1;
+          bool have_previous = false;
 
-            const auto put_pixel = [&](int x, int y) {
-              if (highlight) draw_pixel(x, y);
-              else clear_pixel(x, y);
-            };
+          for (int column = first_column;
+               column <= last_column; ++column) {
+            if (stage_upper_y[column] >= 64)
+              continue;
 
-            int previous_y = -1;
-            bool have_previous = false;
+            const int x = x_offset + column;
+            const int target_y = stage_upper_y[column] - 1;
+            const int connector_x = stage == 0 ? x - 1 : x;
 
-            for (int column = first_column;
-                 column <= last_column; ++column) {
-              if (boundary[column] < 0 || boundary[column] >= 64)
-                continue;
-
-              const int x = x_offset + column;
-              const int target_y = boundary[column] + side;
-              const int connector_x =
-                  (highlight == (stage == 0)) ? x - 1 : x;
-
-              if (have_previous) {
-                // Connect vertically until corner contact is achieved.
-                while (abs(target_y - previous_y) > 1) {
-                  previous_y +=
-                      (target_y > previous_y) ? 1 : -1;
-                  put_pixel(connector_x, previous_y);
-                }
+            if (have_previous) {
+              while (abs(target_y - previous_y) > 1) {
+                previous_y +=
+                    target_y > previous_y ? 1 : -1;
+                draw_pixel(connector_x, previous_y);
               }
-
-              put_pixel(x, target_y);
-              previous_y = target_y;
-              have_previous = true;
             }
-          };
 
-          trace_stage_boundary(false); // Clear-space: lower boundary.
-          trace_stage_boundary(true);  // Highlight: upper boundary.
-
-          // Complete clear-space at the selected stage edge.
-          const bool is_attack = stage == 0;
-          const uint16_t edge_point =
-              is_attack ? final_point : stage_start;
-          const int edge_x = preview_x(edge_point);
-          const int edge_column = edge_x - x_offset;
-
-          if (edge_column >= 0 && edge_column < 64 &&
-              stage_lower_y[edge_column] >= 0) {
-            const int edge_y = BottomAlign(constrain(
-                int(values[edge_point] >> 10),
-                0, DISPLAY_HEIGHT)) + 1;
-            const int clear_x = edge_x + (is_attack ? 1 : -1);
-            const int clear_start_y = stage_lower_y[edge_column] + 1;
-            const int step = edge_y >= clear_start_y ? 1 : -1;
-
-            for (int y = clear_start_y; ; y += step) {
-              clear_pixel(clear_x, y);
-              if (y == edge_y) break;
-            }
+            draw_pixel(x, target_y);
+            previous_y = target_y;
+            have_previous = true;
           }
         }
+      }
+
+      // Draw the live envelope position over the contour.
+      if (!c.peaks_waiting_for_trigger && current_phase < width) {
+        const int dot_x = preview_x(current_phase);
+        const int dot_y = BottomAlign(constrain(
+            int(values[current_phase] >> 10),
+            0, DISPLAY_HEIGHT)) + 1;
+
+        for (int dy = -2; dy <= 2; ++dy)
+          for (int dx = -2; dx <= 2; ++dx)
+            draw_pixel(dot_x + dx, dot_y + dy);
       }
 }
 
 const char* FLASHMEM Piquet::cursor_display_label() const {
       switch (cursor) {
-        case CURSOR_ATTACK_SHAPE: return "AttShape";
-        case CURSOR_DECAY_SHAPE: return "DcyShape";
-        case CURSOR_RELEASE_SHAPE: return "RelShape";
         case CURSOR_DELAY: return "TrgDelay";
         case CURSOR_DELAY_MODE: return "DlyMode";
-        case CURSOR_EOC: return "Send EOC";
-        case CURSOR_CV_MAP: return "CV Map";
-        case CURSOR_LEVEL: return "Level";
-        case CURSOR_INVERT: return "Polarity";
         default: return cursor_label();
       }
 }
 
-int FLASHMEM Piquet::numeric_text_width(int value) {
-      int width = 6;
-      while (value >= 10) {
-        value /= 10;
-        width += 6;
-      }
-      return width;
-}
 
-int FLASHMEM Piquet::text_width(const char* value, int max_width) {
-      return min(static_cast<int>(strlen(value)) * 6, max_width);
-}
 
-int FLASHMEM Piquet::cursor_value_width(const Channel &c) const {
-      switch (cursor) {
-        case CURSOR_LOOP_MODE:
-          return 18;
-        case CURSOR_ATTACK:
-        case CURSOR_DECAY:
-        case CURSOR_SUSTAIN:
-        case CURSOR_RELEASE: {
-          const int stage = stage_value_index(cursor);
-          const int duration = stage_display_value(c, stage);
-          if (stage == STAGE_SUSTAIN)
-            return numeric_text_width(duration) + 6;
-          if (duration < 1000)
-            return numeric_text_width(duration) + 12;
-          return numeric_text_width(duration / 1000) + 24;
-        }
-        case CURSOR_ATTACK_SHAPE:
-          return text_width(shape_name(c.attack_shape), 36);
-        case CURSOR_DECAY_SHAPE:
-          return text_width(shape_name(c.decay_shape), 36);
-        case CURSOR_RELEASE_SHAPE:
-          return text_width(shape_name(c.release_shape), 36);
-        case CURSOR_DELAY: {
-          const int delay_ms = DelayMilliseconds(c.delay_index);
-          return delay_ms < 1000
-              ? numeric_text_width(delay_ms) + 12
-              : numeric_text_width(delay_ms / 1000) + 24;
-        }
-        case CURSOR_DELAY_MODE:
-          return text_width(dmode_name(c.delay_mode), 52);
-        case CURSOR_EOC:
-          return 18;
-        case CURSOR_CV_MAP:
-          return text_width(cvmap_name(c.cv_map), 52);
-        case CURSOR_LEVEL:
-          return 24;
-        case CURSOR_INVERT:
-          return 18;
-        default:
-          return 6;
-      }
-}
 
 const char* FLASHMEM Piquet::cursor_label() const {
       static const char* labels[CURSOR_COUNT] = {
-        "Channel", "Length", "Envelope", "EnvType", "LoopMode",
+        "Channel", "Length", "EnvType", "LoopMode",
         "Attack", "Decay", "Sustain", "Release",
         "AttShape", "DcyShape", "RelShape",
         "Delay Mode", "Delay", "Send EOC", "CV Map", "Level", "Polarity"
@@ -1557,6 +1430,5 @@ void FLASHMEM Piquet::OnDataReceive(uint64_t data) {
   const EnvType type = static_cast<EnvType>(channels[selected_channel].type);
   if (!cursor_visible_for_type(cursor, type)) {
     cursor = CURSOR_ATTACK;
-    parameter_navigation = false;
   }
 }
