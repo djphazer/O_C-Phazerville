@@ -21,7 +21,7 @@
 
 // 3PO Drums: two seeded random trigger lines, using TB-3PO's rhythm rules
 // (density-weighted gates + 303-style "tied" slide steps), for fills.
-// Digital 1: Clock   Digital 2: Reset (new seed if unlocked)
+// Digital 1: Clock   Digital 2: Reset (new seed if unlocked). Unlocked also re-rolls every 1/2/4/8 loops.
 // CV 1: Density A    CV 2: Density B
 // Out A / Out B: triggers (two independent patterns from one seed)
 
@@ -31,7 +31,7 @@ class TB3PODrums : public HemisphereApplet {
 public:
   enum TDCursor {
     LOCK_SEED, DIGIT1, DIGIT2, DIGIT3, DIGIT4,
-    DENS_A, DENS_B, LENGTH, TIES,
+    DENS_A, DENS_B, LEN_A, LEN_B, TIES,
     MAX_CURSOR = TIES
   };
 
@@ -42,7 +42,8 @@ public:
 
   void Reset() {
     if (!lock_seed) reseed();
-    step = 0;
+    step[0] = step[1] = 0;
+    loops = 0;
     reset_flag = true;
     held[0] = held[1] = false;
   }
@@ -62,17 +63,30 @@ public:
     if (Clock(0)) {
       if (dirty) regenerate(); // only on a clock so patterns never change mid-step
 
-      const int prev = step;
-      if (!reset_flag && !Gate(1)) step = (step + 1 >= num_steps) ? 0 : step + 1;
+      int prev[2] = {step[0], step[1]};
+      bool bar_wrapped = false;
+      if (!reset_flag && !Gate(1)) {
+        for (int v = 0; v < 2; v++) {
+          step[v] = (step[v] + 1 >= num_steps[v]) ? 0 : step[v] + 1;
+          if (v == LongVoice() && step[v] == 0) bar_wrapped = true;
+        }
+      }
       reset_flag = false;
+
+      // Unlocked seed: roll a new pattern every N loops of the longer line
+      if (bar_wrapped && !lock_seed && ROLL_VALS[roll_idx] && ++loops >= ROLL_VALS[roll_idx]) {
+        loops = 0;
+        reseed();
+        regenerate();
+      }
 
       for (int v = 0; v < 2; v++) {
         // Same rule as TB-3PO's gate: a step sounds if gated, or if the previous step slid
-        const bool prev_slid = ties && td_bit(slides[v], prev);
-        const bool sounds = td_bit(gates[v], step) || prev_slid;
+        const bool prev_slid = ties && td_bit(slides[v], prev[v]);
+        const bool sounds = td_bit(gates[v], step[v]) || prev_slid;
         // A slid step holds the gate high into the next step, so that next hit is "tied" (no new edge)
         if (sounds && !held[v]) ClockOut(v);
-        held[v] = ties && sounds && td_bit(slides[v], step);
+        held[v] = ties && sounds && td_bit(slides[v], step[v]);
         fired[v] = sounds;
       }
     }
@@ -99,19 +113,24 @@ private:
   int lock_seed = 0;
   bool ties = true;
   uint16_t seed = 0;
-  uint8_t num_steps = 16;
+  uint8_t num_steps[2] = {16, 16};
+  uint8_t roll_idx = 1;  // index into ROLL_VALS (1..4): loops between new seeds when unlocked
+  uint8_t loops = 0;
+  static constexpr uint8_t ROLL_VALS[5] = {0, 1, 2, 4, 8};
   int dens_enc[2] = {10, 9};
   int dens_cv[2] = {0, 0};
   uint8_t density[2] = {10, 9};
   bool dirty = false;
 
-  uint8_t step = 0;
+  uint8_t step[2] = {0, 0};
   bool reset_flag = false;
   bool held[2] = {false, false};
   bool fired[2] = {false, false};
 
   uint32_t gates[2] = {0, 0};
   uint32_t slides[2] = {0, 0};
+
+  int LongVoice() const { return num_steps[1] > num_steps[0] ? 1 : 0; }
 
   static bool td_bit(uint32_t field, int n) { return (field >> n) & 1; }
 
@@ -154,7 +173,9 @@ private:
 FLASHMEM void TB3PODrums::Start() {
   lock_seed = 0;
   ties = true;
-  num_steps = 16;
+  num_steps[0] = num_steps[1] = 16;
+  roll_idx = 1;
+  loops = 0;
   dens_enc[0] = 10; // 0..14, treated as -7..+7
   dens_enc[1] = 9;
   held[0] = held[1] = false;
@@ -170,26 +191,33 @@ FLASHMEM void TB3PODrums::OnButtonPress() {
 }
 
 FLASHMEM void TB3PODrums::AuxButton() {
-  if (cursor == LOCK_SEED) Reset();
+  if (cursor == LOCK_SEED) { // new seed on demand, even when locked
+    reseed();
+    regenerate();
+    Reset();
+  }
   CancelEdit();
 }
 
 FLASHMEM void TB3PODrums::OnEncoderMove(int direction) {
   if (!EditMode()) {
     MoveCursor(cursor, direction, MAX_CURSOR);
-    if (!lock_seed && cursor == DIGIT1) cursor = DENS_A;
-    if (!lock_seed && cursor == DIGIT4) cursor = LOCK_SEED;
+    // seed digits are only editable when locked
+    if (!lock_seed && cursor >= DIGIT1 && cursor <= DIGIT4) cursor = (direction > 0) ? DENS_A : LOCK_SEED;
     return;
   }
 
   switch (cursor) {
-  case LOCK_SEED:
-    lock_seed += direction;
-    if (lock_seed > 1 || lock_seed < 0) Reset();
-    lock_seed = constrain(lock_seed, 0, 1);
+  case LOCK_SEED: {
+    // One setting: 0 = locked, 1..4 = new seed every 1, 2, 4, 8 loops of the longer line
+    const int m = constrain((lock_seed ? 0 : (int)roll_idx) + direction, 0, 4);
+    lock_seed = (m == 0);
+    if (m > 0) roll_idx = m;
+    loops = 0;
     break;
+  }
   case DIGIT1: case DIGIT2: case DIGIT3: case DIGIT4: {
-    const int shift_amt = (4 - cursor) * 4;
+    const int shift_amt = (DIGIT4 - cursor) * 4;
     int nib = (seed >> shift_amt) & 0xf;
     nib = constrain(nib + direction, 0, 0xF);
     seed = (seed & ~(0xF << shift_amt)) | (nib << shift_amt);
@@ -202,8 +230,11 @@ FLASHMEM void TB3PODrums::OnEncoderMove(int direction) {
   case DENS_B:
     dens_enc[1] = constrain(dens_enc[1] + direction, 0, 14);
     break;
-  case LENGTH:
-    num_steps = constrain(num_steps + direction, 1, TD_MAX_STEPS);
+  case LEN_A:
+    num_steps[0] = constrain(num_steps[0] + direction, 1, TD_MAX_STEPS);
+    break;
+  case LEN_B:
+    num_steps[1] = constrain(num_steps[1] + direction, 1, TD_MAX_STEPS);
     break;
   case TIES:
     ties = !ties;
@@ -217,7 +248,9 @@ FLASHMEM uint64_t TB3PODrums::OnDataRequest() {
   Pack(data, PackLocation { 1, 1 }, ties);
   Pack(data, PackLocation { 12, 4 }, dens_enc[0]);
   Pack(data, PackLocation { 16, 16 }, seed);
-  Pack(data, PackLocation { 40, 5 }, num_steps - 1);
+  Pack(data, PackLocation { 32, 6 }, num_steps[1]);   // 0 (old presets) = same as A
+  Pack(data, PackLocation { 40, 5 }, num_steps[0] - 1);
+  Pack(data, PackLocation { 45, 3 }, roll_idx);
   Pack(data, PackLocation { 48, 4 }, dens_enc[1]);
   return data;
 }
@@ -227,12 +260,16 @@ FLASHMEM void TB3PODrums::OnDataReceive(uint64_t data) {
   ties = Unpack(data, PackLocation { 1, 1 });
   dens_enc[0] = constrain((int)Unpack(data, PackLocation { 12, 4 }), 0, 14);
   seed = Unpack(data, PackLocation { 16, 16 });
-  num_steps = Unpack(data, PackLocation { 40, 5 }) + 1;
+  num_steps[0] = Unpack(data, PackLocation { 40, 5 }) + 1;
+  const int lb = Unpack(data, PackLocation { 32, 6 });
+  num_steps[1] = lb ? constrain(lb, 1, TD_MAX_STEPS) : num_steps[0];
+  roll_idx = constrain((int)Unpack(data, PackLocation { 45, 3 }), 1, 4); // old presets (0) -> every loop
+  loops = 0;
   dens_enc[1] = constrain((int)Unpack(data, PackLocation { 48, 4 }), 0, 14);
   density[0] = dens_enc[0];
   density[1] = dens_enc[1];
   regenerate();
-  step = 0;
+  step[0] = step[1] = 0;
   reset_flag = true;
 }
 
@@ -249,12 +286,12 @@ FLASHMEM void TB3PODrums::SetHelp() {
 }
 
 FLASHMEM __attribute__((noinline)) void TB3PODrums::DrawRow(int v, int y0) {
-  for (int i = 0; i < num_steps; i++) {
+  for (int i = 0; i < num_steps[v]; i++) {
     const int x = 1 + (i % 16) * 4;
     const int y = y0 + (i / 16) * 4;
     if (td_bit(gates[v], i)) gfxRect(x, y, 3, 3);
     else gfxPixel(x + 1, y + 1);
-    if (i == step) gfxFrame(x - 1, y - 1, 5, 5);
+    if (i == step[v]) gfxFrame(x - 1, y - 1, 5, 5);
   }
 }
 
@@ -283,17 +320,25 @@ FLASHMEM __attribute__((noinline)) void TB3PODrums::DrawGraphics() {
   DrawRow(0, 35);
   DrawRow(1, 45);
 
-  gfxPrint(1, 55, num_steps);
-  gfxPrint(" steps");
-  if (ties) gfxPrint(52, 55, "T");
+  if (!lock_seed) {
+    gfxPrint(52, 14, "R");
+    gfxPrint((int)ROLL_VALS[roll_idx]);
+  }
+
+  gfxPrint(1, 55, "A");
+  gfxPrint(num_steps[0]);
+  gfxPrint(24, 55, "B");
+  gfxPrint(num_steps[1]);
+  if (ties) gfxPrint(48, 55, "T");
 
   switch (cursor) {
-  case LOCK_SEED: gfxCursor(14, 22, lock_seed ? 11 : 36, "Seed"); break;
+  case LOCK_SEED: gfxCursor(14, 22, lock_seed ? 11 : 50, "Seed"); break;
   case DIGIT1: case DIGIT2: case DIGIT3: case DIGIT4:
-    gfxCursor(25 + 6 * (cursor - 1), 22, 7); break;
+    gfxCursor(25 + 6 * (cursor - DIGIT1), 22, 7); break;
   case DENS_A:
   case DENS_B: gfxCursor(1 + (cursor-DENS_A)*32, 32, 26, "Density"); break;
-  case LENGTH: gfxCursor(1, 63, 13, "Length"); break;
-  case TIES:   gfxCursor(52, 63, 7); break;
+  case LEN_A: gfxCursor(1, 63, 18, "Len A"); break;
+  case LEN_B: gfxCursor(24, 63, 18, "Len B"); break;
+  case TIES:  gfxCursor(48, 63, 7); break;
   }
 }
