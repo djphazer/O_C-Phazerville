@@ -599,7 +599,7 @@ private:
     }
 
     void process_envelope(Channel &c, bool gate, bool gate_fall, int ch) {
-      auto &env = HS::GetEnvelope(ch);
+      auto &env = HS::GetEnvelope(ch + io_offset);
 
       int attack = c.stage_value[STAGE_ATTACK];
       int decay = c.stage_value[STAGE_DECAY];
@@ -780,7 +780,7 @@ void FLASHMEM Piquet::Controller() {
 
       ForEachChannel(ch) {
         Channel &c = channels[ch];
-        auto &env = HS::GetEnvelope(ch);
+        auto &env = HS::GetEnvelope(ch + io_offset);
 
         const uint8_t previous_type = c.peaks_configured_type;
         const bool type_changed = previous_type != c.type;
@@ -1161,7 +1161,7 @@ void FLASHMEM Piquet::DrawParamRow(int x_offset) {
 
 void FLASHMEM Piquet::DrawEnvelope(int channel, int x_offset, bool absolute_coordinates) {
       Channel &c = channels[channel];
-      auto &env = HS::GetEnvelope(channel);
+      auto &env = HS::GetEnvelope(channel + io_offset);
 
       int16_t values[peaks::kPreviewWidth];
       uint16_t segment_starts[16];
