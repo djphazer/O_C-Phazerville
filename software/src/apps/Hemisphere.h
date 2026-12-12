@@ -70,7 +70,9 @@ public:
         config_page = 0;
         dummy_count = 0;
 
-        zoom_cursor = 0;
+        zoom_cursor = ZOOM_PICK_APPLET;
+        copy_src = -1;
+        view_state = APPLETS;
         click_tick = 0;
         first_click = -1;
 
@@ -426,9 +428,13 @@ public:
         HemisphereApplet::ProcessCursors();
     }
 
-    void DrawFullScreen() const {
-      int index = my_applet[zoom_slot];
-
+    FLASHMEM void DrawFullScreen() const {
+      // applet UI view, fullscreen and parked
+      HS::get_applet(my_applet[zoom_slot], HEM_SIDE(zoom_slot))->BaseView(true, true);
+      // a helpful arrow
+      gfxIcon(64 - 8*(zoom_slot & 1), 1, DOWN_ICON, true);
+    }
+    FLASHMEM void DrawAppletConfig() const {
       if (select_mode == zoom_slot) {
         showhide_cursor.Scroll(next_applet[zoom_slot] - showhide_cursor.cursor_pos());
         DrawAppletList(CursorBlink());
@@ -437,51 +443,64 @@ public:
         return;
       }
 
-      HS::get_applet(index, HEM_SIDE(zoom_slot))->BaseView(true, zoom_cursor < 0);
+      // applet UI view, fullscreen, not parked
+      HS::get_applet(my_applet[zoom_slot], HEM_SIDE(zoom_slot))->BaseView(true, false);
 
-      // draw cursor for editing applet select and input maps
-      if (zoom_cursor < 0) {
-        gfxIcon(64 - 8*zoom_slot, 1, DOWN_ICON, true);
-      } else if (0 == zoom_cursor) {
-        if (select_mode != zoom_slot && CursorBlink())
-          gfxIcon(64 - 8*zoom_slot, 1, zoom_slot? RIGHT_ICON : LEFT_ICON, true);
-      } else if (isEditing) {
-        const int x = 64*((zoom_cursor-1)%2);
-        const int y = 13 + 10*((zoom_cursor-1)/2);
-        gfxInvert(x, y, 19, 9);
-        gfxFrame(x, y, 19, 9, true);
+      const char* const zoomactions[] = {"Reset","Copy","Paste"};
+      const bool rightside = (zoom_slot & 1);
+      // draw cursors for editing applet select and input maps
+      switch (zoom_cursor) {
+        case ZOOM_PICK_APPLET:
+          if (CursorBlink())
+            gfxIcon(64 - 8*rightside, 1, rightside? RIGHT_ICON : LEFT_ICON, true);
+          break;
+        case ZOOM_RESET:
+        case ZOOM_COPY:
+        case ZOOM_PASTE:
+          gfxPrint(71 - 45*rightside, 1, zoomactions[zoom_cursor]);
+          if (CursorBlink())
+            gfxIcon(64 - 8*rightside, 1, rightside? LEFT_ICON : RIGHT_ICON, true);
+          break;
+        default:
+          if (isEditing) {
+            const int x = 64*((zoom_cursor-ZOOM_TRIG1)%2);
+            const int y = 13 + 10*((zoom_cursor-ZOOM_TRIG1)/2);
+            gfxInvert(x, y, 19, 9);
+            gfxFrame(x, y, 19, 9, true);
 
-        if (zoom_cursor <= 2) {
-          // trigmap & clock multiplier
-          const int io_chan = zoom_slot * 2 + zoom_cursor - 1;
-          const int mult = HS::clock_m.GetMultiply(io_chan);
+            if (zoom_cursor <= ZOOM_TRIG2) {
+              // trigmap & clock multiplier
+              const int io_chan = zoom_slot * 2 + zoom_cursor - ZOOM_TRIG1;
+              const int mult = HS::clock_m.GetMultiply(io_chan);
 
-          graphics.clearRect(x, y - 9, 36, 8);
-          graphics.drawBitmap8(x, y - 9, 8, RIGHT_ICON);
-          graphics.drawBitmap8(x + 8, y - 9, 8, CLOCK_ICON);
-          graphics.setPrintPos(x + 16, y - 9);
-          graphics.print((mult >= 0) ? "x" : "/");
-          graphics.print((mult >= 0) ? mult : 1 - mult);
-        }
-        if (zoom_cursor >= 5) {
-          gfxIcon(x + 18, y + 1, DOWN_ICON, true);
+              graphics.clearRect(x, y - 9, 36, 8);
+              graphics.drawBitmap8(x, y - 9, 8, RIGHT_ICON);
+              graphics.drawBitmap8(x + 8, y - 9, 8, CLOCK_ICON);
+              graphics.setPrintPos(x + 16, y - 9);
+              graphics.print((mult >= 0) ? "x" : "/");
+              graphics.print((mult >= 0) ? mult : 1 - mult);
+            }
+            if (zoom_cursor >= ZOOM_OUT1) {
+              gfxIcon(x + 18, y + 1, DOWN_ICON, true);
 
-          graphics.clearRect(0, y + 10, 127, 20);
-          gfxPrint(x, y+10, "Slew=");
-          gfxPrint(HS::frame.output_slew[zoom_slot*2 + zoom_cursor-5]);
-          gfxPrint("%");
+              graphics.clearRect(0, y + 10, 127, 20);
+              gfxPrint(x, y+10, "Slew=");
+              gfxPrint(HS::frame.output_slew[zoom_slot*2 + zoom_cursor-ZOOM_OUT1]);
+              gfxPrint("%");
 
-          const int att = Atten(HS::frame.output_atten[zoom_slot*2 + zoom_cursor-5]);
-          gfxPrint(x, y+20, "Lvl=");
-          if (att < 0) gfxPrint("-");
-          graphics.printf("%d.%d%%", abs(att) / 10, abs(att) % 10);
-        }
-      } else {
-        if (CursorBlink()) {
-          const int x = 18 + 64*((zoom_cursor-1)%2);
-          const int y = 14 + 10*((zoom_cursor-1)/2);
-          gfxIcon(x, y, LEFT_ICON, true);
-        }
+              const int att = Atten(HS::frame.output_atten[zoom_slot*2 + zoom_cursor-ZOOM_OUT1]);
+              gfxPrint(x, y+20, "Lvl=");
+              if (att < 0) gfxPrint("-");
+              graphics.printf("%d.%d%%", abs(att) / 10, abs(att) % 10);
+            }
+          } else {
+            if (CursorBlink()) {
+              const int x = 18 + 64*((zoom_cursor-ZOOM_TRIG1)%2);
+              const int y = 14 + 10*((zoom_cursor-ZOOM_TRIG1)/2);
+              gfxIcon(x, y, LEFT_ICON, true);
+            }
+          }
+          break;
       }
 
       gfxDisplayInputMapEditor();
@@ -534,8 +553,10 @@ public:
           PokePopup(MIDI_POPUP);
 
         if (draw_applets) {
-          if (zoom_slot > -1) {
+          if (view_state == APPLET_FULLSCREEN) {
             DrawFullScreen();
+          } else if (view_state == APPLET_CONFIG) {
+            DrawAppletConfig();
           } else {
             for (int h = 0; h < 2; h++)
             {
@@ -565,6 +586,42 @@ public:
         }
     }
 
+    void AppletRestart(HEM_SIDE slot) {
+      ForEachChannel(ch) {
+        const int chan = ch + slot * 2;
+        clock_m.SetMultiply(0, chan);
+        HS::trigmap[chan].SetGateInput(chan % 4);
+        HS::trigmap[chan].Reset(true);
+        HS::cvmap[chan].SetInput(chan);
+        HS::cvmap[chan].SetAtten(60);
+        HS::frame.output_slew[chan] = 0;
+        HS::frame.output_atten[chan] = 60;
+        HS::frame.clockoutskip[chan] = 0;
+        HS::frame.clockinskip[chan] = 0;
+      }
+      HS::get_applet(my_applet[slot], slot)->Restart();
+      HS::PokePopup(HS::MESSAGE_POPUP, "Applet Reset!");
+    }
+    void AppletCopy(HEM_SIDE slot) {
+      copy_src = slot;
+      HS::PokePopup(HS::MESSAGE_POPUP, "Applet Copied!");
+    }
+    void AppletPaste(int slot) {
+      if (slot == copy_src || copy_src < 0 || copy_src > RIGHT_HEMISPHERE) return;
+      SetApplet(HEM_SIDE(slot), my_applet[copy_src]);
+      HS::get_applet(my_applet[slot], HEM_SIDE(slot))->OnDataReceive(HS::get_applet(my_applet[copy_src], HEM_SIDE(copy_src))->OnDataRequest());
+      ForEachChannel(ch) {
+        const int dest = ch + slot * 2;
+        const int src = ch + copy_src * 2;
+        HS::frame.output_slew[dest] = HS::frame.output_slew[src];
+        HS::frame.output_atten[dest] = HS::frame.output_atten[src];
+        HS::frame.clockoutskip[dest] = HS::frame.clockoutskip[src];
+        HS::frame.clockinskip[dest] = HS::frame.clockinskip[src];
+      }
+      // TODO: input mappings? clock settings?
+      HS::PokePopup(HS::MESSAGE_POPUP, "Applet Pasted!");
+    }
+
     void DelegateEncoderPush(const UI::Event &event) {
         bool down = (event.type == UI::EVENT_BUTTON_DOWN);
         HEM_SIDE h = (event.control == OC::CONTROL_BUTTON_L) ? LEFT_HEMISPHERE : RIGHT_HEMISPHERE;
@@ -584,47 +641,56 @@ public:
         }
 
         // button release
-        if (zoom_slot > -1) {
+        if (view_state == APPLET_FULLSCREEN) {
+          HS::get_applet(my_applet[zoom_slot], HEM_SIDE(zoom_slot))->OnButtonPress();
+          return;
+        }
+        if (view_state == APPLET_CONFIG) {
           switch (zoom_cursor) {
-            case -1:
-            {
-              int index = my_applet[zoom_slot];
-              HS::get_applet(index, HEM_SIDE(zoom_slot))->OnButtonPress();
+            case ZOOM_RESET:
+              AppletRestart(HEM_SIDE(zoom_slot));
+              ExitFullScreen();
               break;
-            }
-
-            case 0:
+            case ZOOM_COPY:
+              AppletCopy(HEM_SIDE(zoom_slot));
+              ExitFullScreen();
+              break;
+            case ZOOM_PASTE:
+              AppletPaste(zoom_slot);
+              ExitFullScreen();
+              break;
+            case ZOOM_PICK_APPLET:
               if (zoom_slot == select_mode) {
                 SetApplet(HEM_SIDE(zoom_slot), next_applet[zoom_slot]);
-                SetFullScreen(-1);
+                ExitFullScreen();
               } else
                 select_mode = zoom_slot;
               break;
-            //// 0=select; 1,2=trigmap; 3,4=cvmap; 5,6=outmode
-            case 3:
-            case 4:
+            case ZOOM_CV1:
+            case ZOOM_CV2:
               if (CheckEditInputMapPress(
                     zoom_cursor,
-                    IndexedInput(3, cvmap[zoom_slot*2]),
-                    IndexedInput(4, cvmap[zoom_slot*2+1])
+                    IndexedInput(ZOOM_CV1, cvmap[zoom_slot*2]),
+                    IndexedInput(ZOOM_CV2, cvmap[zoom_slot*2+1])
                   ))
                 break;
-            case 1:
-            case 2:
+            case ZOOM_TRIG1:
+            case ZOOM_TRIG2:
               if (h == RIGHT_HEMISPHERE && CheckEditInputMapPress(
                     zoom_cursor,
-                    IndexedInput(1, trigmap[zoom_slot*2]),
-                    IndexedInput(2, trigmap[zoom_slot*2+1])
+                    IndexedInput(ZOOM_TRIG1, trigmap[zoom_slot*2]),
+                    IndexedInput(ZOOM_TRIG2, trigmap[zoom_slot*2+1])
                   ))
                 break;
-            case 5:
-            case 6:
+            case ZOOM_OUT1:
+            case ZOOM_OUT2:
             default:
               isEditing = !isEditing;
               break;
           }
           return;
         }
+
         if (select_mode == h) {
             select_mode = -1; // Pushing a button for the selected side turns off select mode
         } else if (!clock_setup) {
@@ -634,80 +700,101 @@ public:
         }
     }
 
+    // returns true if combo detected and release should be ignored
+    bool CheckButtonCombos(const UI::Event &event) {
+      if (event.mask == (OC::CONTROL_BUTTON_A | OC::CONTROL_BUTTON_B)) {
+        ExitFullScreen();
+        preset_cursor = 0;
+        HS::popup_tick = 0;
+        clock_setup = true;
+        return true;
+      }
+
+      // B + left encoder: Save Preset
+      if (event.mask == (OC::CONTROL_BUTTON_B | OC::CONTROL_BUTTON_L)) {
+        clock_setup = false;
+        ShowPresetSelector(SAVE_PRESET);
+        return true;
+      }
+
+      // B + right encoder: Global Configuration
+      if (event.mask == (OC::CONTROL_BUTTON_B | OC::CONTROL_BUTTON_R)) {
+        clock_setup = false;
+        ToggleConfigMenu();
+        return true;
+      }
+
+      return false;
+    }
+
     void DelegateSelectButtonPush(const UI::Event &event) {
-        bool down = (event.type == UI::EVENT_BUTTON_DOWN);
-        const HEM_SIDE hemisphere = (event.control == OC::CONTROL_BUTTON_A) ? LEFT_HEMISPHERE : RIGHT_HEMISPHERE;
+      if (event.type == UI::EVENT_BUTTON_DOWN) return;
 
-        if (!down && (preset_cursor || view_state != APPLETS)) {
-            // cancel preset select, or config screen on select button release
-            preset_cursor = 0;
-            view_state = APPLETS;
-            HS::popup_tick = 0;
-            return;
-        }
+      const HEM_SIDE hemisphere = (event.control == OC::CONTROL_BUTTON_A)
+                             ? LEFT_HEMISPHERE : RIGHT_HEMISPHERE;
 
-        if (clock_setup && !down) {
-            clock_setup = 0; // Turn off clock setup with any single-click button release
-            return;
-        }
+      if (preset_cursor || view_state == CONFIG_MENU) {
+        preset_cursor = 0;
+        HS::popup_tick = 0;
+        ExitFullScreen();
+        first_click = -1;
+        return;
+      }
 
-        // -- button down
-        if (down) {
-            // dual press for Clock Setup... check first_click, so we only process the 2nd button event
-            if (event.mask == (OC::CONTROL_BUTTON_A | OC::CONTROL_BUTTON_B) && hemisphere != first_click) {
-                clock_setup = 1;
-                SetFullScreen(-1);
-                select_mode = -1;
-                ClearEditInputMap();
-                OC::ui.SetButtonIgnoreMask(); // ignore button release
-                return;
-            }
+      if (clock_setup) {
+        clock_setup = false;
+        first_click = -1;
+        return;
+      }
 
-            if (HS::get_tick() - click_tick < HEMISPHERE_DOUBLE_CLICK_TIME) {
-                // This is a double-click on one button. Activate corresponding help screen and deactivate select mode.
-                if (hemisphere == first_click)
-                    SetFullScreen(hemisphere);
+      // Long hold and release for fullscreen
+      if (event.type == UI::EVENT_BUTTON_LONG_RELEASE) {
+        if (view_state == APPLET_FULLSCREEN && zoom_slot == hemisphere)
+          ExitFullScreen();
+        else
+          SetFullScreen(hemisphere);
 
-                // reset double-click timer either way
-                click_tick = 0;
-                OC::ui.SetButtonIgnoreMask(); // ignore button release
-                return;
-            }
+        first_click = -1;
+        return;
+      }
 
-            // -- Single click
-            // If a help screen is already selected, and the button is for
-            // the opposite one, go to the other help screen
-            if (zoom_slot > -1) {
-                if (zoom_slot != hemisphere) {
-                    SetFullScreen(hemisphere);
-                    OC::ui.SetButtonIgnoreMask(); // ignore release
-                }
-                else if (!HS::get_applet(my_applet[hemisphere], hemisphere)->EditMode()) {
-                    SetFullScreen(-1); // Exit help screen if same button is clicked
-                    OC::ui.SetButtonIgnoreMask(); // ignore release
-                }
-            }
+      HemisphereApplet* applet =
+        HS::get_applet(my_applet[hemisphere], HEM_SIDE(hemisphere));
 
-            // mark this single click
-            click_tick = HS::get_tick();
-            first_click = hemisphere;
-            return;
-        }
+      // Select button becomes AUX while editing a visible applet
+      if ((view_state == APPLETS ||
+          (view_state == APPLET_FULLSCREEN && zoom_slot == hemisphere))
+          && applet->EditMode()) {
+        applet->AuxButton();
+        first_click = -1;
+        return;
+      }
 
-        // -- button release
-        if (!clock_setup) {
-          const int index = my_applet[hemisphere];
-          HemisphereApplet* applet = HS::get_applet(index, hemisphere);
+      // Double-click for applet configuration
+      if (first_click == hemisphere &&
+          HS::get_tick() - click_tick < HEMISPHERE_DOUBLE_CLICK_TIME) {
+        SetAppletConfig(hemisphere);
+        first_click = -1;
+        return;
+      }
 
-          if (applet->EditMode()) {
-            // select button becomes aux button while editing a param
-            applet->AuxButton();
-            click_tick = 0;
-          } else {
-            if (hemisphere == select_mode) select_mode = -1; // Exit Select Mode if same button is pressed
-            else select_mode = hemisphere;
-          }
-        }
+      click_tick = HS::get_tick();
+      first_click = hemisphere;
+
+      if (view_state == APPLET_CONFIG) {
+        if (zoom_slot != hemisphere)
+          SetAppletConfig(hemisphere);
+        else
+          ExitFullScreen();
+      } else if (view_state == APPLET_FULLSCREEN) {
+        if (zoom_slot != hemisphere)
+          SetFullScreen(hemisphere);
+        else
+          ExitFullScreen();
+      } else {
+        // Original Hemisphere applet selection
+        select_mode = (select_mode == hemisphere) ? -1 : hemisphere;
+      }
     }
 
     void DelegateEncoderMovement(const UI::Event &event) {
@@ -737,47 +824,44 @@ public:
           return;
         }
 
-        // Fullscreen cursor stuff
-        if (zoom_slot > -1) {
-          if (select_mode == zoom_slot) ChangeApplet(HEM_SIDE(zoom_slot), increment);
-          else if (!isEditing && LEFT_HEMISPHERE == h) // left enc jumps between applet or config
-            zoom_cursor = (event.value > 0)? 0 : -1;
-          else if (zoom_cursor < 0) { // right enc is normal applet behavior
-            int index = my_applet[zoom_slot];
-            HS::get_applet(index, HEM_SIDE(zoom_slot))->OnEncoderMove(increment);
-          } else if (isEditing) { // either enc changes config value
-            switch (zoom_cursor)
-            {
-              case 1:
-              case 2:
+        if (view_state == APPLET_FULLSCREEN) {
+          HS::get_applet(my_applet[zoom_slot], HEM_SIDE(zoom_slot))->OnEncoderMove(increment);
+        } else if (view_state == APPLET_CONFIG) {
+            if (select_mode == zoom_slot)
+              ChangeApplet(HEM_SIDE(zoom_slot), increment);
+            else if (isEditing) { // enc changes value
+              switch (zoom_cursor)
               {
-                int chan = zoom_slot*2 + zoom_cursor - 1;
-                if (h == LEFT_HEMISPHERE) {
-                  clock_m.SetMultiply(clock_m.GetMultiply(chan) + increment, chan);
-                } else if (!EditSelectedInputMap(increment))
-                  HS::trigmap[zoom_slot*2 + zoom_cursor - 1].ChangeSource(increment);
-                break;
+                case ZOOM_TRIG1:
+                case ZOOM_TRIG2:
+                {
+                  const int chan = zoom_slot*2 + zoom_cursor - ZOOM_TRIG1;
+                  if (h == LEFT_HEMISPHERE) {
+                    clock_m.SetMultiply(clock_m.GetMultiply(chan) + increment, chan);
+                  } else if (!EditSelectedInputMap(increment))
+                    HS::trigmap[chan].ChangeSource(increment);
+                  break;
+                }
+                case ZOOM_CV1:
+                case ZOOM_CV2:
+                  if (!EditSelectedInputMap(increment))
+                    HS::cvmap[zoom_slot*2 + zoom_cursor - ZOOM_CV1].ChangeSource(increment);
+                  break;
+                case ZOOM_OUT1:
+                case ZOOM_OUT2:
+                  if (h == LEFT_HEMISPHERE)
+                    HS::frame.NudgeAtten(zoom_slot*2 + zoom_cursor - ZOOM_OUT1, increment);
+                  else
+                    HS::frame.NudgeSlew(zoom_slot*2 + zoom_cursor - ZOOM_OUT1, increment);
+                  break;
+                default:
+                  isEditing = false;
+                  break;
               }
-              case 3:
-              case 4:
-                if (!EditSelectedInputMap(increment))
-                  HS::cvmap[zoom_slot*2 + zoom_cursor - 3].ChangeSource(increment);
-                break;
-              case 5:
-              case 6:
-                if (h == LEFT_HEMISPHERE)
-                  HS::frame.NudgeAtten(zoom_slot*2 + zoom_cursor - 5, increment);
-                else
-                  HS::frame.NudgeSlew(zoom_slot*2 + zoom_cursor - 5, increment);
-                break;
-              default:
-                isEditing = false;
-                break;
+            } else { // enc moves cursor
+              zoom_cursor = constrain(zoom_cursor + increment, 0, ZOOM_COUNT - 1);
+              ResetCursor();
             }
-          } else { // right enc moves cursor
-            zoom_cursor = constrain(zoom_cursor + increment, 0, 6);
-            ResetCursor();
-          }
         } else if (select_mode == h) {
           // old style select mode
           ChangeApplet(h, increment);
@@ -789,25 +873,48 @@ public:
     }
 
     void ToggleConfigMenu() {
-      if (view_state != CONFIG_MENU) {
-        view_state = CONFIG_MENU;
-        //SetFullScreen(-1);
+      if (view_state == CONFIG_MENU) {
+        preset_cursor = 0;
+        HS::popup_tick = 0;
+        ExitFullScreen();
       } else {
-        view_state = APPLETS;
+        ExitFullScreen();
+        view_state = CONFIG_MENU;
       }
     }
-    void ShowPresetSelector() {
-        view_state = CONFIG_MENU;
-        config_cursor = LOAD_PRESET;
-        preset_cursor = preset_id + 1;
+
+    void ShowPresetSelector(int cursor = LOAD_PRESET) {
+      ExitFullScreen();
+      view_state = CONFIG_MENU;
+      config_page = LOADSAVE_POPUP;
+      config_cursor = cursor;
+      preset_cursor = constrain(preset_id + 1, 1, HEM_NR_OF_PRESETS);
+    }
+
+    void ExitFullScreen() {
+      if (select_mode > -1)
+        next_applet[select_mode] = my_applet[select_mode];
+
+      view_state = APPLETS;
+      zoom_slot = -1;
+      isEditing = false;
+      ClearEditInputMap();
+      select_mode = -1;
     }
 
     void SetFullScreen(int hemisphere) {
-        zoom_slot = hemisphere;
-        select_mode = -1;
-        isEditing = false;
-        ClearEditInputMap();
+      ExitFullScreen();
+      zoom_slot = hemisphere;
+      view_state = APPLET_FULLSCREEN;
     }
+
+    void SetAppletConfig(int hemisphere) {
+      ExitFullScreen();
+      zoom_slot = hemisphere;
+      next_applet[hemisphere] = my_applet[hemisphere];
+      view_state = APPLET_CONFIG;
+    }
+
 
 private:
     int preset_id = -1;
@@ -823,14 +930,28 @@ private:
 
     int select_mode = -1;
     int zoom_slot; // Which of the hemispheres (if any) is in fullscreen/help mode, -1 if none
-    int zoom_cursor; // 0=select; 1,2=trigmap; 3,4=cvmap; 5,6=outmode
+    int zoom_cursor;
+    int copy_src = -1;
+
+    enum HemZoomCursor {
+      ZOOM_RESET, ZOOM_COPY, ZOOM_PASTE,
+      ZOOM_PICK_APPLET,
+      ZOOM_TRIG1, ZOOM_TRIG2,
+      ZOOM_CV1, ZOOM_CV2,
+      ZOOM_OUT1, ZOOM_OUT2,
+
+      ZOOM_COUNT
+    };
+
+
     uint32_t click_tick; // Measure time between clicks for double-click
     int first_click; // The first button pushed of a double-click set, to see if the same one is pressed
 
     // State machine
     enum HEMView {
       APPLETS,
-      //APPLET_FULLSCREEN,
+      APPLET_FULLSCREEN,
+      APPLET_CONFIG,
       CONFIG_MENU,
       PRESET_PICKER,
       CLOCK_SETUP,
@@ -1392,6 +1513,13 @@ void AppHemisphere::HandleButtonEvent(const UI::Event &event) {
           break;
         }
 
+        if (CheckButtonCombos(event)) {
+          click_tick = 0;
+          first_click = -1;
+          OC::ui.SetButtonIgnoreMask(event.mask);
+          break;
+        }
+
         // most button-down events fall through here
       case UI::EVENT_BUTTON_PRESS:
         if (event.control == OC::CONTROL_BUTTON_A || event.control == OC::CONTROL_BUTTON_B) {
@@ -1403,10 +1531,14 @@ void AppHemisphere::HandleButtonEvent(const UI::Event &event) {
         break;
 
       case UI::EVENT_BUTTON_LONG_PRESS:
-        if (event.control == OC::CONTROL_BUTTON_B) ToggleConfigMenu();
-            break;
+        break;
 
-        case UI::EVENT_BUTTON_LONG_RELEASE:
+      case UI::EVENT_BUTTON_LONG_RELEASE:
+            if (event.control == OC::CONTROL_BUTTON_A ||
+                event.control == OC::CONTROL_BUTTON_B) {
+              DelegateSelectButtonPush(event);
+              break;
+            }
             if (event.control == OC::CONTROL_BUTTON_L) ToggleClockRun();
             if (event.control == OC::CONTROL_BUTTON_R) OC::ui.JumpToMenu();
             break;
