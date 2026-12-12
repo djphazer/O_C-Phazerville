@@ -174,7 +174,6 @@ public:
       bool eoc_enabled;
       bool eoc_trigger_pending;
       uint8_t length_index;
-      peaks::MultistageEnvelope peaks_envelope;
       bool peaks_trigger_pending;
       bool peaks_waiting_for_trigger;
       uint8_t peaks_configured_type;
@@ -211,7 +210,6 @@ public:
         eoc_enabled = false;
         eoc_trigger_pending = false;
         length_index = LENGTH_DEFAULT;
-        peaks_envelope.Init();
         peaks_trigger_pending = false;
         peaks_waiting_for_trigger = false;
         peaks_configured_type = 0xFF;
@@ -594,7 +592,7 @@ private:
     }
 
     void process_envelope(Channel &c, bool gate, bool gate_fall, int ch) {
-      peaks::MultistageEnvelope &env = c.peaks_envelope;
+      auto &env = HS::GetEnvelope(ch + io_offset);
 
       int attack = c.stage_value[STAGE_ATTACK];
       int decay = c.stage_value[STAGE_DECAY];
@@ -839,7 +837,7 @@ void FLASHMEM Piquet::Controller() {
         process_envelope(c, gate, gate_fall, ch);
         const bool eoc_event =
             !c.peaks_waiting_for_trigger &&
-            (c.peaks_envelope.get_state_mask() & peaks::ENV_EOC) != 0;
+            (HS::GetEnvelope(ch + io_offset).get_state_mask() & peaks::ENV_EOC) != 0;
         if (eoc_event && c.eoc_enabled)
           channels[1 - ch].eoc_trigger_pending = true;
 
@@ -1138,7 +1136,7 @@ void FLASHMEM Piquet::DrawEnvelope(int channel, int x_offset, bool absolute_coor
       uint16_t loop_points[8];
       uint16_t current_phase = 0xffff;
 
-      uint16_t width = c.peaks_envelope.RenderPreview(
+      uint16_t width = HS::GetEnvelope(channel + io_offset).RenderPreview(
           values, segment_starts, loop_points, current_phase);
 
       if (width == 0) return;
