@@ -238,7 +238,7 @@ private:
 
     // Modal buffer editor state. Not persisted (editor is session-only).
     bool    editing_buffer;
-    uint8_t edit_pos;          // slot under cursor, 0..len-1
+    int8_t edit_pos;          // slot under cursor, 0..len-1
     bool    edit_pitch_mode;   // false = NAV (encoder moves slot), true = PITCH (encoder changes note)
 
     // Per-applet local quantizer — NOT shared with the global Hemisphere q_engine[].
@@ -252,7 +252,7 @@ private:
 
     // Modal scale editor state.
     bool    editing_scale;
-    uint8_t scale_edit_cursor;  // 0=Scale, 1=Root, 2=Octave, 3..18=Mask bits 0..15
+    int8_t scale_edit_cursor;  // 0=Scale, 1=Root, 2=Octave, 3..18=Mask bits 0..15
     bool    scale_edit_pitch_mode;  // NAV vs EDIT
 
     // Choose which buffer slot to play at the current step, per playback mode.
@@ -400,6 +400,8 @@ FLASHMEM void ShiftArp::OpenScaleEditor() {
 // Cursor draws as a blinking underline. We don't use gfxCursor() because that
 // renders an inverted block when EditMode() is true — and we keep EditMode true
 // here so the side button routes via AuxButton.
+
+// TODO: this is completely redundant with the popup Q-editor
 FLASHMEM void ShiftArp::DrawScaleEditor() {
     static const char* const kRootNames[12] = {
         "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
@@ -490,6 +492,7 @@ FLASHMEM void ShiftArp::Reset() {
 
 FLASHMEM void ShiftArp::View() {
     if (editing_buffer) { DrawEditor(); return; }
+    // TODO: replace with regular q-editor
     if (editing_scale)  { DrawScaleEditor(); return; }
 
     const uint8_t L = len;
@@ -505,7 +508,7 @@ FLASHMEM void ShiftArp::View() {
 
     // EDT cursor — note icon, opens modal buffer editor on press.
     gfxIcon(17, 15, NOTE_ICON);
-    if (cursor == EDT) gfxCursor(16, 23, 10, 9, "Edit");
+    if (cursor == EDT) gfxSpicyCursor(16, 23, 10, 9, "Edit");
 
     const uint8_t disp_mode = pending_mode_valid ? pending_mode_val : mode;
     const char* const mode_name = shiftarp::kModeNames[disp_mode];
@@ -523,7 +526,7 @@ FLASHMEM void ShiftArp::View() {
     if (cursor == APPLY) gfxCursor(0, 47, 10, 9, "Apply");
 
     gfxPrint(10, 39, OC::scale_names_short[local_scale]);
-    if (cursor == SCALE) gfxCursor(9, 47, 26, 9, "Scale");
+    if (cursor == SCALE) gfxSpicyCursor(9, 47, 26, 9, "Scale");
 
     gfxIcon(36, 39, GATE_ICON);
     gfxPrint(44, 39, gate_pct);
@@ -622,9 +625,8 @@ FLASHMEM void ShiftArp::OnEncoderMove(int direction) {
         const int cursor_max = 2 + N;  // 0=Scale, 1..N=Mask, N+1=Root, N+2=Oct
 
         if (!scale_edit_pitch_mode) {
-            // NAV: move cursor with wrap.
-            scale_edit_cursor = (uint8_t)(((int)scale_edit_cursor + direction + (cursor_max + 1)) % (cursor_max + 1));
-            return;
+          MoveCursor(scale_edit_cursor, direction, cursor_max);
+          return;
         }
         // EDIT: change current value.
         if (scale_edit_cursor == 0) {
@@ -656,7 +658,7 @@ FLASHMEM void ShiftArp::OnEncoderMove(int direction) {
     }
     if (editing_buffer) {
         if (!edit_pitch_mode) {
-            edit_pos = (uint8_t)(((int)edit_pos + direction + len) % len);
+          MoveCursor(edit_pos, direction, len - 1);
         } else {
             // Lazy expansion: if editing a slot beyond current buf_count,
             // fill the gap with rests and grow buf_count to include it.
@@ -734,7 +736,7 @@ FLASHMEM void ShiftArp::OpenEditor() {
 // note name (or "rest").
 FLASHMEM void ShiftArp::DrawEditor() {
     const uint8_t L = len;
-    if (L == 0) { gfxPrint(1, 15, "empty"); return; }
+    if (L == 0) { SetLabel("empty"); return; }
 
     // Mode icon: ↔ for NAV (cursor moves between slots), pencil for PITCH edit.
     gfxIcon(1, 13, edit_pitch_mode ? EDIT_ICON : LEFT_RIGHT_ICON);
