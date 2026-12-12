@@ -259,10 +259,10 @@ FLASHMEM __attribute__((noinline)) void TB3PODrums::DrawRow(int v, int y0) {
 }
 
 FLASHMEM __attribute__((noinline)) void TB3PODrums::DrawGraphics() {
-  gfxIcon(4, 15, FAVORITE_ICON);
-  gfxIcon(15, 15, lock_seed ? LOCK_ICON : RANDOM_ICON);
+  gfxIcon(4, 14, FAVORITE_ICON);
+  gfxIcon(15, 14, lock_seed ? LOCK_ICON : RANDOM_ICON);
 
-  gfxPos(25, 15);
+  gfxPos(25, 14);
   for (int i = 3; i >= 0; --i) {
     const int nib = (seed >> (i * 4)) & 0xF;
     if (nib <= 9) gfxPrint(nib);
@@ -273,27 +273,27 @@ FLASHMEM __attribute__((noinline)) void TB3PODrums::DrawGraphics() {
   }
 
   // Densities, shown as -7..+7 magnitude like TB-3PO
-  gfxPrint(1, 25, "A");
-  if (density[0] < 7) gfxPrint(9, 25, "-");
-  gfxPrint(15, 25, abs((int)density[0] - 7));
-  gfxPrint(33, 25, "B");
-  if (density[1] < 7) gfxPrint(41, 25, "-");
-  gfxPrint(47, 25, abs((int)density[1] - 7));
+  gfxPrint(1, 24, "A");
+  if (density[0] < 7) gfxPrint(9, 24, "-");
+  gfxPrint(15, 24, abs((int)density[0] - 7));
+  gfxPrint(33, 24, "B");
+  if (density[1] < 7) gfxPrint(41, 24, "-");
+  gfxPrint(47, 24, abs((int)density[1] - 7));
 
-  DrawRow(0, 36);
-  DrawRow(1, 46);
+  DrawRow(0, 35);
+  DrawRow(1, 45);
 
-  gfxPrint(1, 56, num_steps);
+  gfxPrint(1, 55, num_steps);
   gfxPrint(" steps");
-  if (ties) gfxPrint(52, 56, "T");
+  if (ties) gfxPrint(52, 55, "T");
 
   switch (cursor) {
-  case LOCK_SEED: gfxCursor(14, 23, lock_seed ? 11 : 36, "Seed"); break;
+  case LOCK_SEED: gfxCursor(14, 22, lock_seed ? 11 : 36, "Seed"); break;
   case DIGIT1: case DIGIT2: case DIGIT3: case DIGIT4:
-    gfxCursor(25 + 6 * (cursor - 1), 23, 7); break;
-  case DENS_A: gfxCursor(1, 33, 26); break;
-  case DENS_B: gfxCursor(33, 33, 26); break;
-  case LENGTH: gfxCursor(1, 64, 11); break;
-  case TIES:   gfxCursor(52, 64, 7); break;
+    gfxCursor(25 + 6 * (cursor - 1), 22, 7); break;
+  case DENS_A:
+  case DENS_B: gfxCursor(1 + (cursor-DENS_A)*32, 32, 26, "Density"); break;
+  case LENGTH: gfxCursor(1, 63, 13, "Length"); break;
+  case TIES:   gfxCursor(52, 63, 7); break;
   }
 }
