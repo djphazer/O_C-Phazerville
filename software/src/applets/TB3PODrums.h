@@ -296,10 +296,10 @@ FLASHMEM __attribute__((noinline)) void TB3PODrums::DrawRow(int v, int y0) {
 }
 
 FLASHMEM __attribute__((noinline)) void TB3PODrums::DrawGraphics() {
-  gfxIcon(4, 14, FAVORITE_ICON);
-  gfxIcon(15, 14, lock_seed ? LOCK_ICON : RANDOM_ICON);
+  gfxIcon(2, 14, FAVORITE_ICON);
+  gfxIcon(13, 14, lock_seed ? LOCK_ICON : RANDOM_ICON);
 
-  gfxPos(25, 14);
+  gfxPos(23, 14);
   for (int i = 3; i >= 0; --i) {
     const int nib = (seed >> (i * 4)) & 0xF;
     if (nib <= 9) gfxPrint(nib);
@@ -307,6 +307,10 @@ FLASHMEM __attribute__((noinline)) void TB3PODrums::DrawGraphics() {
       char sz[2] = { char('a' + nib - 10), 0 };
       gfxPrint(static_cast<const char*>(sz));
     }
+  }
+  if (!lock_seed) {
+    gfxPrint(50, 14, "R");
+    gfxPrint((int)ROLL_VALS[roll_idx]);
   }
 
   // Densities, shown as -7..+7 magnitude like TB-3PO
@@ -320,11 +324,6 @@ FLASHMEM __attribute__((noinline)) void TB3PODrums::DrawGraphics() {
   DrawRow(0, 35);
   DrawRow(1, 45);
 
-  if (!lock_seed) {
-    gfxPrint(52, 14, "R");
-    gfxPrint((int)ROLL_VALS[roll_idx]);
-  }
-
   gfxPrint(1, 55, "A");
   gfxPrint(num_steps[0]);
   gfxPrint(24, 55, "B");
@@ -332,7 +331,7 @@ FLASHMEM __attribute__((noinline)) void TB3PODrums::DrawGraphics() {
   if (ties) gfxPrint(48, 55, "T");
 
   switch (cursor) {
-  case LOCK_SEED: gfxCursor(14, 22, lock_seed ? 11 : 50, "Seed"); break;
+  case LOCK_SEED: gfxCursor(12, 22, lock_seed ? 11 : 50, "Seed"); break;
   case DIGIT1: case DIGIT2: case DIGIT3: case DIGIT4:
     gfxCursor(25 + 6 * (cursor - DIGIT1), 22, 7); break;
   case DENS_A:
