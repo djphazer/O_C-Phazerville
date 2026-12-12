@@ -50,7 +50,7 @@ public:
         code_no_match = voltageToCode(voltage_no_match);
     }
 
-    int voltageToCode(int voltageIn) {
+    static constexpr int voltageToCode(int voltageIn) {
         return (int)(((float)voltageIn / 2.0 - 0.25) * ONE_OCTAVE);
     }
 
@@ -226,37 +226,27 @@ public:
             return;
         }
 
-        if (cursor == 0) {
-             // Root selection
+        if (cursor == 0) { // Root selection
             root = constrain(root + direction, 0, 11);
-        } else if (cursor == 1) {
-           // Scale selection
-            scale += direction;
+        } else if (cursor == 1) { // Scale selection
             // only allow Semitone, and Ionian to Aeolian scales
-            scale = constrain(scale, 5, 11);
+            scale = constrain(scale + direction, 5, 11);
             // scale = constrain(scale, 0, OC::Scales::NUM_SCALES - 1);
             QuantizerConfigure(0, scale);
             continuous = 1; // Re-enable continuous mode when scale is changed
         } else if (cursor == 2) {
-            // change octave
-            octave += direction;
-            octave = constrain(octave, -5, 5);
+            octave = constrain(octave + direction, -5, 5);
         } else if (cursor == 3) {
-            // change voltage_maj value
-            voltage_maj += direction;
-            voltage_maj = constrain(voltage_maj, 1, 10);
+            voltage_maj = constrain(voltage_maj + direction, 1, 10);
             code_maj = voltageToCode(voltage_maj);
         } else if (cursor == 4) {
-            voltage_min += direction;
-            voltage_min = constrain(voltage_min, 1, 10);
+            voltage_min = constrain(voltage_min + direction, 1, 10);
             code_min = voltageToCode(voltage_min);
         } else if (cursor == 5) {
-            voltage_dim += direction;
-            voltage_dim = constrain(voltage_dim, 1, 10);
+            voltage_dim = constrain(voltage_dim + direction, 1, 10);
             code_dim = voltageToCode(voltage_dim);
         } else if (cursor == 6) {
-            voltage_no_match += direction;
-            voltage_no_match = constrain(voltage_no_match, 1, 10);
+            voltage_no_match = constrain(voltage_no_match + direction, 1, 10);
             code_no_match = voltageToCode(voltage_no_match);
         }
     }
@@ -309,10 +299,10 @@ private:
     int scale; // Scale 
     uint8_t root; // Root
 
-    int voltage_maj = 3;
-    int voltage_min = 4;
-    int voltage_dim = 5;
-    int voltage_no_match = 6;
+    int8_t voltage_maj = 3;
+    int8_t voltage_min = 4;
+    int8_t voltage_dim = 5;
+    int8_t voltage_no_match = 6;
 
     int code_maj = 0;
     int code_min = 0;
@@ -330,7 +320,7 @@ private:
 
 
         // Draw Key Information
-        gfxPrint(27, 15, OC::scale_names_short[scale]);
+        gfxPrint(26, 15, OC::scale_names_short[scale]);
         gfxBitmap(0, 15, 8, notes[0]);
         gfxPrint(10, 15, OC::Strings::note_names_unpadded[root]);
 
@@ -341,22 +331,21 @@ private:
 
         // Draw Chord Quality
         if (chord_quality == 0) {
-            gfxPrint(27, 27, "Maj");
+            gfxPrint(26, 27, "Maj");
         } else if (chord_quality == 1) {
-            gfxPrint(27, 27, "Min");
+            gfxPrint(26, 27, "Min");
         } else if (chord_quality == 2) {
-            gfxPrint(27, 27, "Dim");
+            gfxPrint(26, 27, "Dim");
         } else {
-            gfxPrint(27, 27, "N/A");
+            gfxPrint(26, 27, "N/A");
         }
 
         if (octave+octaveCv < 0) {
-            gfxPrint(49, 27, "-");
+            gfxPrint(48, 27, "-");
         } else {
-            gfxPrint(49, 27, "+");
+            gfxPrint(48, 27, "+");
         }
-
-        gfxPrint(56, 27, abs(octave+octaveCv));
+        gfxPrint(abs(octave+octaveCv));
 
         // Draw Voltage Selection Values
         gfxPrint(0, 40, "I:");
@@ -375,9 +364,9 @@ private:
         if (cursor == 0) {
             gfxCursor(10, 23, 14);
         } else if (cursor == 1) {
-            gfxCursor(27, 23, 27);
+            gfxCursor(26, 23, 27);
         } else if (cursor == 2) {
-            gfxCursor(49, 35, 28);
+            gfxCursor(48, 35, 13);
         } else if (cursor == 3) {
            gfxCursor(14, 48, 14);
         } else if (cursor == 4) {
