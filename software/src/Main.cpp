@@ -506,18 +506,23 @@ FLASHMEM void setup() {
 #endif
 
   bool firstrun = false;
-  // use default global config file in LFS
-  firstrun = !PhzConfig::load_config();
+  // load global config file. try SD first, fallback to LFS.
+  // success indicates it is not our first time
+  firstrun = !(PhzConfig::load_config(PhzConfig::CONFIG_FILENAME, SD) || PhzConfig::load_config());
   if (firstrun) {
     // GLOBALS.CFG missing/corrupt: try the boot-time backup before the
     // ConfirmReset flow gets a chance to threaten a factory wipe.
     if (PhzConfig::load_config(PhzConfig::BACKUP_FILENAME)) {
       Serial.println("CONFIG: GLOBALS.CFG bad; restored from GLOBALS.BAK");
-      PhzConfig::save_config();  // re-materialize the primary from memory
+      // re-materialize the primary from memory
+      if (SDcard_Ready) PhzConfig::save_config(PhzConfig::CONFIG_FILENAME, SD);
+      else PhzConfig::save_config();
       firstrun = false;
     }
   } else {
-    PhzConfig::backup_config();  // known-good primary: refresh the backup
+    // known-good primary: refresh the backup
+    if (SDcard_Ready) PhzConfig::backup_config(SD);
+    else PhzConfig::backup_config();
   }
 
   // initialize apps

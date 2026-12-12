@@ -158,7 +158,7 @@ static void debug_menu_core() {
   y += 10;
   graphics.setPrintPos(2, y);
   const size_t qsize = CORE::get_queue_size();
-  graphics.printf("TaskQ !%lu %3u / %u", DEBUG::core_queue_overflow, qsize, CORE::queue_max);
+  graphics.printf("TQ !%lu %3u/%3u", DEBUG::core_queue_overflow, qsize, CORE::queue_max);
 }
 
 FLASHMEM

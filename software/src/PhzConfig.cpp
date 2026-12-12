@@ -290,10 +290,11 @@ bool load_config(const char* filename, FS &fs)
 }
 
 FLASHMEM
-bool backup_config()
+bool backup_config(FS &srcfs)
 {
-  File src = myfs.open(CONFIG_FILENAME, FILE_READ);
+  File src = srcfs.open(CONFIG_FILENAME, FILE_READ);
   if (!src) return false;
+
   myfs.remove(BACKUP_FILENAME);
   File dst = myfs.open(BACKUP_FILENAME, FILE_WRITE_BEGIN);
   if (!dst) { src.close(); return false; }

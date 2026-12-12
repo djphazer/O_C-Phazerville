@@ -200,9 +200,10 @@ static void SaveGlobalSettings() {
   APPS_SERIAL_PRINTLN("Save global settings");
 
   //PhzConfig::clear_config();
-  PhzConfig::load_config(); // use default config file
+  PhzConfig::load_config(PhzConfig::CONFIG_FILENAME, SD) || PhzConfig::load_config();
   BuildGlobalSettingsValues();
-  PhzConfig::save_config(); // save to default config file
+  if (SDcard_Ready) PhzConfig::save_config(PhzConfig::CONFIG_FILENAME, SD);
+  else PhzConfig::save_config();
 
   // export user scales as Scala files alongside the config
   if (SDcard_Ready) {

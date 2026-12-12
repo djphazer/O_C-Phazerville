@@ -113,7 +113,8 @@ struct ScenePreset {
       }
     }
     valid = true;
-    PhzConfig::save_config(SCENERY_SAVEFILE);
+    if (SDcard_Ready) PhzConfig::save_config(SCENERY_SAVEFILE, SD);
+    else PhzConfig::save_config(SCENERY_SAVEFILE);
   }
 };
 #else // Teensy 3.2 uses EEPROM
@@ -232,7 +233,7 @@ public:
     }
     void Resume() {
 #ifdef __IMXRT1062__
-      PhzConfig::load_config(SCENERY_SAVEFILE);
+      PhzConfig::load_config(SCENERY_SAVEFILE, SD) || PhzConfig::load_config(SCENERY_SAVEFILE);
       uint64_t data;
       for (int id = 0; id < NR_OF_SCENE_PRESETS; ++id) {
         scene_presets[id].index = id;

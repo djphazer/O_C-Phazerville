@@ -23,6 +23,7 @@
 // See https://www.pjrc.com/teensy/td_midi.html
 //
 // Adapted for T4.x and 8-channel hardware by djphazer
+// Further mods by auxren
 
 #pragma once
 
@@ -30,6 +31,7 @@
 #define CAPTAIN_SETUP_COUNT 4
 #endif
 static constexpr int MIDI_LOG_MAX_SIZE = 101;
+static const char * const CAPTAIN_SAVEFILE = "CAPTAIN.DAT";
 
 enum MIDI_IN_FUNCTION : uint8_t {
   // T32 only, deprecated
@@ -301,10 +303,11 @@ public:
           for (int i = 0; i < HS::MIDIFrame::kOutPorts; ++i)
             PhzConfig::setValue(OUTPUT_MAP_KEY + i + s*HS::MIDIFrame::kOutPorts, setups[s].outports[i]);
         }
-        PhzConfig::save_config("CAPTAIN.DAT");
+        if (SDcard_Ready) PhzConfig::save_config(CAPTAIN_SAVEFILE, SD);
+        else PhzConfig::save_config(CAPTAIN_SAVEFILE);
     }
     void Resume() {
-        PhzConfig::load_config("CAPTAIN.DAT");
+        PhzConfig::load_config(CAPTAIN_SAVEFILE, SD) || PhzConfig::load_config(CAPTAIN_SAVEFILE);
         uint64_t data = 0;
         PhzConfig::getValue(SETUP_KEY, data);
         active_setup = constrain((int)data, 0, kNumSetups - 1);

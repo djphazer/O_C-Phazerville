@@ -34,7 +34,7 @@ namespace PhzConfig {
   // Copy GLOBALS.CFG -> GLOBALS.BAK (called once per boot after a good
   // load, so a corrupt primary can be recovered instead of blocking boot
   // at the ConfirmReset prompt). Returns false on any I/O failure.
-  bool backup_config();
+  bool backup_config(FS &srcfs = myfs);
   const char * const BACKUP_FILENAME = "GLOBALS.BAK";
 
   void printDirectory(FS &fs = myfs);
