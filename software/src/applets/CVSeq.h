@@ -281,10 +281,7 @@ public:
     }
 
     void AuxButton() override {
-        if (random_menu_active) {
-            // Just exit random menu on aux button.
-            random_menu_active = false;
-        } else if (cursor == CVSeqCursor::QSELECT) {
+        if (cursor == CVSeqCursor::QSELECT) {
             // Open quantizer selection.
             HS::QuantizerEdit(qselect);
         } else if (cursor == CVSeqCursor::VALUE_CV || cursor == CVSeqCursor::VALUE_NOTE) {
@@ -602,7 +599,7 @@ private:
             }
 
             if (item == random_menu_cursor.cursor_pos()) {
-                gfxSpicyCursor(x, y + 8, x == 0 ? 63 : 53);
+                gfxCursor(x, y + 8, x == 0 ? 63 : 53);
             }
         }
     }
@@ -615,9 +612,9 @@ private:
      */
     void draw_main_screen(uint8_t y) {
         gfxPrint(0, y, input2_mode_names[input2_mode]);
-        if (cursor == CVSeqCursor::IN2_MODE) gfxSpicyCursor(0, y + 8, 30, "In2 Mode");
+        if (cursor == CVSeqCursor::IN2_MODE) gfxCursor(0, y + 8, 30, "In2 Mode");
         gfxPrint(32, y, output2_mode_names[output2_mode]);
-        if (cursor == CVSeqCursor::OUT2_MODE) gfxSpicyCursor(32, y + 8, 30, "Out2 Mode");
+        if (cursor == CVSeqCursor::OUT2_MODE) gfxCursor(32, y + 8, 30, "Out2 Mode");
 
         y += 10;
         const uint8_t y_qselect = y; // saved for the overlay drawn after all other rows
@@ -630,7 +627,7 @@ private:
             }
             gfxPrint(0, y + 10, transpose_in_semitones ? "Root" : "Deg");
             if (cursor == CVSeqCursor::TRANS_MODE) {
-                gfxSpicyCursor(0, y + 18, 24);
+                gfxCursor(0, y + 18, 24);
             }
         } else if (quantize_off) {
             gfxPrint(0, y, "OFF");
@@ -641,21 +638,21 @@ private:
 
         if (loops[0].enabled) gfxIcon(32, y, LOOP_ICON);
         gfxPrint(40, y, "ch1");
-        if (cursor == CVSeqCursor::LOOP1) gfxSpicyCursor(40, y + 8, 18);
+        if (cursor == CVSeqCursor::LOOP1) gfxCursor(40, y + 8, 18);
 
         y += 10;
         if (loops[1].enabled) gfxIcon(32, y, LOOP_ICON);
         gfxPrint(40, y, "ch2");
-        if (cursor == CVSeqCursor::LOOP2) gfxSpicyCursor(40, y + 8, 18);
+        if (cursor == CVSeqCursor::LOOP2) gfxCursor(40, y + 8, 18);
 
         y += 10;
         gfxIcon(4, y, RESET_ICON);
-        if (cursor == CVSeqCursor::RESET) gfxSpicyCursor(4, y + 8, 8);
+        if (cursor == CVSeqCursor::RESET) gfxCursor(4, y + 8, 8);
         gfxIcon(18, y, RANDOM_ICON);
-        if (cursor == CVSeqCursor::RANDOM) gfxSpicyCursor(18, y + 8, 8);
+        if (cursor == CVSeqCursor::RANDOM) gfxCursor(18, y + 8, 8);
         gfxIcon(32, y, LOOP_ICON);
         gfxPrint(40, y, "Flp");
-        if (cursor == CVSeqCursor::LOOP_FLIP) gfxSpicyCursor(40, y + 8, 18);
+        if (cursor == CVSeqCursor::LOOP_FLIP) gfxCursor(40, y + 8, 18);
 
         if (cursor == CVSeqCursor::QSELECT) {
             if (quantize_off) {
@@ -683,13 +680,13 @@ private:
         gfxPos(0, y);
         gfxPrint("Value #");
         gfxPrint(cv_value_index + 1);
-        if (cursor == CVSeqCursor::VALUE_INDEX) gfxSpicyCursor(42, y + 8, 12, "Value #");
+        if (cursor == CVSeqCursor::VALUE_INDEX) gfxCursor(42, y + 8, 12, "Index");
 
         y += 10;
         gfxPos(0, y);
         gfxPrint("CV ");
         gfxPrintVoltage(v * CV_INCREMENT);
-        if (cursor == CVSeqCursor::VALUE_CV) gfxSpicyCursor(18, y + 8, 42, "CV Value");
+        if (cursor == CVSeqCursor::VALUE_CV) gfxSpicyCursor(18, y + 8, 42, "Volts");
 
         y += 10;
         gfxPos(0, y);
@@ -709,9 +706,9 @@ private:
 
         y += 10;
         gfxPrint(0, y, "0 Cpy Past");
-        if (cursor == CVSeqCursor::VALUE_ZERO) gfxSpicyCursor(0, y + 8, 6);
-        if (cursor == CVSeqCursor::VALUE_COPY) gfxSpicyCursor(12, y + 8, 18);
-        if (cursor == CVSeqCursor::VALUE_PASTE) gfxSpicyCursor(36, y + 8, 24);
+        if (cursor == CVSeqCursor::VALUE_ZERO) gfxCursor(0, y + 8, 6);
+        if (cursor == CVSeqCursor::VALUE_COPY) gfxCursor(12, y + 8, 18);
+        if (cursor == CVSeqCursor::VALUE_PASTE) gfxCursor(36, y + 8, 24);
     }
 
     /**
@@ -735,18 +732,18 @@ private:
         gfxPrint("#");
         gfxPrint(step_index + 1);
         if (cursor == CVSeqCursor::CHANNEL_INDEX) gfxSpicyCursor(12, y + 8, 6, "Channel");
-        if (cursor == CVSeqCursor::CHANNEL_STEPS) gfxSpicyCursor(32, y + 8, 12, "Num steps");
-        if (cursor == CVSeqCursor::CHANNEL_STEP) gfxSpicyCursor(50, y + 8, 12, "Step");
+        if (cursor == CVSeqCursor::CHANNEL_STEPS) gfxSpicyCursor(32, y + 8, 12, "Length");
+        if (cursor == CVSeqCursor::CHANNEL_STEP) gfxCursor(50, y + 8, 12, "Step");
 
         const Step& step = steps[channel_index][step_index];
         y += 10;
         gfxPos(0, y);
         gfxPrint("val #");
         gfxPrint(step.value + 1);
-        if (cursor == CVSeqCursor::CHANNEL_VALUE) gfxSpicyCursor(30, y + 8, 12, "Step val.");
+        if (cursor == CVSeqCursor::CHANNEL_VALUE) gfxSpicyCursor(30, y + 8, 12, "Index");
         if (loops[channel_index].lo() == step_index) gfxPrint(48, y, ">");
         if (loops[channel_index].hi() == step_index) gfxPrint(54, y, "<");
-        if (cursor == CVSeqCursor::CHANNEL_LOOP) gfxSpicyCursor(48, y + 8, 12);
+        if (cursor == CVSeqCursor::CHANNEL_LOOP) gfxCursor(48, y + 8, 12);
 
         y += 10;
         if (step.clocks == 0) {
@@ -782,11 +779,11 @@ private:
      */
     void draw_general_screen(uint8_t y) {
         gfxPrint(0, y, "CH1 > CH2");
-        if (cursor == CVSeqCursor::GENERAL_COPY_0_TO_1) gfxSpicyCursor(0, y + 8, 60);
+        if (cursor == CVSeqCursor::GENERAL_COPY_0_TO_1) gfxCursor(0, y + 8, 60);
 
         y += 10;
         gfxPrint(0, y, "CH2 > CH1");
-        if (cursor == CVSeqCursor::GENERAL_COPY_1_TO_0) gfxSpicyCursor(0, y + 8, 60);
+        if (cursor == CVSeqCursor::GENERAL_COPY_1_TO_0) gfxCursor(0, y + 8, 60);
     }
 
     uint16_t total_half_clocks(uint8_t ch, uint8_t up_to_step = MAX_STEPS) const {
