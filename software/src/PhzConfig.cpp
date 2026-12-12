@@ -141,8 +141,8 @@ size_t save_chunk(const size_t offset, const char* sig, ConfigMap &store) {
 
   return offset + HEADER_SIZE + bytes_written;
 }
-bool save_config(const char* filename, FS &fs)
-{
+
+bool save_config(const char* filename, FS& fs) {
     SERIAL_PRINTLN("\nSaving Config: %s\n", filename);
 
     const char* const TEMPFILE = "PEWPEW.TMP";
@@ -157,22 +157,26 @@ bool save_config(const char* filename, FS &fs)
     if (dataFile) {
       size_t sz  = save_chunk( 0, "PZ",  cfg_store);
       if (sz) sz = save_chunk(sz, "PX", data_store);
-      if (sz) { // success!
+      dataFile.flush();
+      if (sz && dataFile.size() > 0) { // success!
         success = true;
-      } else {
-        HS::PokePopup(HS::ERROR_POPUP, "Write ERROR !!");
       }
       dataFile.close();
-    } else {
-      SERIAL_PRINTLN("PhzConfig: Error opening %s\n", filename);
-      HS::PokePopup(HS::ERROR_POPUP, "File ERROR !!");
     }
 
     if (success) {
-      fs.remove(filename);
       success = fs.rename(TEMPFILE, filename);
-      if (!success)
-        HS::PokePopup(HS::ERROR_POPUP, "TempFile ERR !!");
+      if (!success) {
+        fs.remove(filename);
+        success = fs.rename(TEMPFILE, filename);
+      }
+    } else {
+      fs.remove(TEMPFILE);
+    }
+
+    if (!success) {
+      SERIAL_PRINTLN("PhzConfig: Error opening %s\n", filename);
+      HS::PokePopup(HS::ERROR_POPUP, "File ERROR !!");
     }
 
     return success;
