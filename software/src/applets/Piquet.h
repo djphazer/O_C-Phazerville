@@ -1348,7 +1348,7 @@ void FLASHMEM Piquet::DrawEnvelope(int channel, int x_offset, bool absolute_coor
 
 const char* FLASHMEM Piquet::cursor_display_label() const {
       switch (cursor) {
-        case CURSOR_DELAY: return "TrgDelay";
+        case CURSOR_DELAY: return "TrigDelay";
         case CURSOR_DELAY_MODE: return "DlyMode";
         default: return cursor_label();
       }
@@ -1359,7 +1359,7 @@ const char* FLASHMEM Piquet::cursor_display_label() const {
 
 const char* FLASHMEM Piquet::cursor_label() const {
       static const char* labels[CURSOR_COUNT] = {
-        "Channel", "Length", "EnvType", "LoopMode",
+        "Channel", "TimeScale", "EnvType", "LoopMode",
         "Attack", "Decay", "Sustain", "Release",
         "AttShape", "DcyShape", "RelShape",
         "Delay Mode", "Delay", "Send EOC", "CV Map", "Level", "Polarity"
