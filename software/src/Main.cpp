@@ -144,34 +144,41 @@ void FASTRUN CORE_timer_ISR() {
   // see OC_ADC.h for details; empirically (with current parameters), Scan_DMA() picks up new samples @ 5.55kHz
   OC::ADC::Scan_DMA();
 
-#ifdef AudioNoInterrupts
-  // suppress Audio when the core queue needs it more
-  if (CORE::get_queue_size() > IO_BUFFER_SIZE / 4)
-    AudioNoInterrupts();
-  else
-    AudioInterrupts();
-#endif
   // cap it at half (64 ticks, 3.6ms)
-  if (CORE::get_queue_size() <= IO_BUFFER_SIZE / 2) {
+  const size_t qsize = CORE::get_queue_size();
+  if (qsize < IO_BUFFER_SIZE / 2) {
     // Pin changes are tracked in separate ISRs, so depending on prio it might
     // need extra precautions. Note: This call is required to clear flags
     DigitalInputs::Scan();
 
     ++CORE::ticks;
     if (CORE::app_isr_enabled) {
-      // -- load the current frame
-      OC::app_switcher.LoadFrame(&io_frames[CORE::ticks & (IO_BUFFER_SIZE-1)]);
+      const uint32_t msk = IO_BUFFER_SIZE - 1; // same as modulo for pow2
+      const size_t l_frame = CORE::ticks & msk;
 
-      const size_t qsize = CORE::get_queue_size();
-      CORE::queue_max = max(CORE::queue_max, qsize);
+      // -- load the current frame, +1 to the queue
+      OC::app_switcher.LoadFrame(&io_frames[l_frame]);
+
+      CORE::queue_max = max(CORE::queue_max, qsize + 1);
       CONSTRAIN(CORE::queue_max, 1, IO_BUFFER_SIZE-2);
 
-      // -- send the latest frame that has been processed
+      size_t s_frame = (CORE::ticks - CORE::queue_max - 1) & msk;
+      // we can catch back up to realtime if the frame outputs haven't changed
+      if (qsize + 1 < CORE::queue_max
+        && (io_frames[s_frame] == io_frames[(s_frame - 1) & msk])) {
+        static int throttle = 0;
+        if (++throttle > 16) {
+          throttle = 0;
+          --CORE::queue_max;
+          s_frame = (s_frame + 1) & msk;
+        }
+      }
+      // -- send the latest (changed) frame that has been processed
       // Dynamic latency based on measured "high water mark" of the CORE event queue
       // This is normally very low unless/until the Audio ISR takes more time.
       // With audio block size = 128 samples, at 48kHz, this should max out at ~2.7ms
       // or 45 CORE ticks before things fall apart.
-      OC::app_switcher.SendFrame(&io_frames[(CORE::ticks - CORE::queue_max - 1) & (IO_BUFFER_SIZE-1)]);
+      OC::app_switcher.SendFrame(&io_frames[s_frame]);
     }
   } else // queue is full
     ++DEBUG::core_queue_overflow;

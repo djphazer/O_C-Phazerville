@@ -169,6 +169,17 @@ struct IOFrame {
 
   } outputs;
 
+  // two IOFrames are "equal" if the outputs haven't changed
+  constexpr bool operator==(const IOFrame& f) const {
+    for (int i = 0; i < DAC_CHANNEL_COUNT; ++i) {
+      if (outputs.values[i] != f.outputs.values[i]) return false;
+    }
+    return true;
+  }
+  constexpr bool operator!=(const IOFrame& f) const {
+    return !(*this == f);
+  }
+
   uint32_t tick;
   uint32_t micros;
 };
