@@ -55,6 +55,7 @@ Newer ORN8 hardware (T41) hosts the same set of Applets, four at a time, inside 
 * [ASR](ASR) - Analog Shift Register
 * [AttenOff](AttenOff) - Attenu-vert, Offset, and Mix inputs (now with +/-200% range, mix control)
 * [Binary Counter](Binary-Counter) - 1 bit per input, output as voltage
+* [BeatCount](BeatCount) - bar : beat : quarter counter with phrase boxes, beat clock and downbeat outputs (Padbangers)
 * [BitBeat](BitBeat) - ByteBeats algorithms from Viznutcracker, in an applet
 * [BootsNCat](BootsNCat) - Noisy percussion
 * [Brancher](Brancher) - Bernoulli gate
@@ -173,7 +174,7 @@ _(note: T41 Audio Applets are not included here)_
 | ------------------------ | ------------------------   | --------------------- |
 |**Accent Sequencer**       | [Palimpsest](Palimpsest)                                                                                                                                                        |                                                                                          |
 | **Analog Logic**            | [Calculate](Calculate)                                                                                                                                                         |                                                                                          |
-| **Clock Modulator**          | [ClockDivider](ClockDivider), [ClockSkip](Clock-Skipper), [DivSeq](DivSeq), [Metronome](Metronome), [PolyDiv](PolyDiv), [ProbDiv](ProbDiv), [ResetClk](Reset-Clock), [Shuffle](Shuffle)                                         |                                                                                          |
+| **Clock Modulator**          | [BeatCount](BeatCount), [ClockDivider](ClockDivider), [ClockSkip](Clock-Skipper), [DivSeq](DivSeq), [Metronome](Metronome), [PolyDiv](PolyDiv), [ProbDiv](ProbDiv), [ResetClk](Reset-Clock), [Shuffle](Shuffle)                                         |                                                                                          |
 | **CV Recorder**              | [ASR](ASR), [CVRec](CV-Recorder)                                                                                                                                                 |                                                                                          |
 | **Digital Logic**            | [Binary Counter](Binary-Counter), [Compare](Compare), [Cumulus](Cumulus), [Logic](Logic), [Schmitt](Schmitt-Trigger), [TL Neuron](Threshold-Logic-Neuron), [Trending](Trending)                                                         | [Neural Net](Neural-Net)                                                                             |
 | **Delay**                    | [Dr. LoFi](Dr.-LoFi), [GateDelay](Gate-Delay)  |   |

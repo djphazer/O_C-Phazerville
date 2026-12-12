@@ -28,6 +28,7 @@ using namespace HS;
 #include "Burst.h"
 #include "Button.h"
 #include "BitBeat.h"
+#include "BeatCount.h"
 #include "Cumulus.h"
 #include "CVRecV2.h"
 #include "Calculate.h"
@@ -132,12 +133,13 @@ using namespace HS;
 
 #include "../AppletRegistry.h"
 
-constexpr Registry reg = Registry<HemisphereApplet, HS::APPLET_SLOTS  // unused ID's: 2, 87 (update this list if you use one)
+constexpr Registry reg = Registry<HemisphereApplet, HS::APPLET_SLOTS  // unused ID's: 87 (update this list if you use one)
     , DeclareApplet<ADSREG, 8, CAT_MODULATOR>
     , DeclareApplet<ADEG, 34, CAT_MODULATOR>
     , DeclareApplet<MiniASR, 47, CAT_MODULATOR | CAT_QUANTIZER>
     , DeclareApplet<AttenuateOffset, 56, CAT_UTILITY>
     , DeclareApplet<Binary, 41, CAT_LOGIC | CAT_MODULATOR>
+    , DeclareApplet<BeatCount, 2, CAT_CLOCKING | CAT_UTILITY>
     , DeclareApplet<BitBeat, 79, CAT_MODULATOR>
     , DeclareApplet<BootsNCat, 55, CAT_OTHER>
     , DeclareApplet<Brancher, 4, CAT_UTILITY | CAT_CLOCKING>
