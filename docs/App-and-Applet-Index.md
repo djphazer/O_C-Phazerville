@@ -25,6 +25,7 @@ Not everything can fit at once on Teensy 3.2 hardware, but you can use the [defa
  * [Low-rents](Low-rents) - Lorenz attractor
  * [Meta-Q](Meta-Q) - Dual sequenced quantizer
  * [Neural Net](Neural-Net) - 6 Neuron logic processor
+ * [Octopus](Octopus) - 8 LFOs on one rate, free-running with drift or clocked (O.R.N.8)
  * [Quadraturia](Quadraturia) - Quadrature wavetable LFO
  * [Quantermain](Quantermain) - Quad quantizer
  * [References](References) - Tuning utility
@@ -181,7 +182,7 @@ _(note: T41 Audio Applets are not included here)_
 | **Effect**                   | [Dr. LoFi](Dr.-LoFi)    |                      |
 | **Envelope Follower**        | [EnvFollow](Envelope-Follower), [Slew](Slew)   |                 |
 | **Envelope Generator**       | [ADSR](ADSR-EG), [AD EG](AD-EG), [Ebb & LFO](Ebb-&-LFO), [EnvSeq](EnvSeq), [VectorEG](VectorEG), [Piquet](Piquet) | [Piqued](Piqued), [Dialectic Ping Pong](Dialectic-Ping-Pong) |
-| **LFO**                      | [Ebb & LFO](Ebb-&-LFO), [LowerRenz](LowerRenz), [Relabi](Relabi), [VectorLFO](VectorLFO)   | [Quadraturia](Quadraturia) |
+| **LFO**                      | [Ebb & LFO](Ebb-&-LFO), [LowerRenz](LowerRenz), [Relabi](Relabi), [VectorLFO](VectorLFO)   | [Octopus](Octopus), [Quadraturia](Quadraturia) |
 | **MIDI**                     | [MIDI In](MIDI-Input), [MIDI Out](MIDI-Out) _(See also: [MIDI Maps](MIDI-Maps), [Auto MIDI Output](Hemisphere-General-Settings#auto-midi-output))_   | [Captain MIDI](Captain-MIDI) |
 | **Mixer**                    | [AttenOff](AttenOff), [Calculate](Calculate), [Combin8](Combin8), [Panner](Panner), [Squanch](Squanch), [Xfader](Xfader) |    |
 | **Modulation Source**        | [GameOfLife](GameOfLife), [Relabi](Relabi) [Stairs](Stairs), [VectorMorph](VectorMorph) | [Low-rents](Low-rents), [Pong](Pong) |
