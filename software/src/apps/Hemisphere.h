@@ -45,185 +45,9 @@ enum HEMISPHERE_SETTINGS {
     HEMISPHERE_SETTINGS_COUNT
 };
 
-#ifdef __IMXRT1062__
 // TODO: consider separate, smaller files - this could get slow
 static constexpr int HEM_NR_OF_PRESETS = 50;
 static const char* const PRESET_FILENAME = "HEM_PRESETS.DAT";
-#elif defined(MOAR_PRESETS)
-static constexpr int HEM_NR_OF_PRESETS = 16;
-#elif defined(CUSTOM_BUILD) && !defined(PEWPEWPEW)
-static constexpr int HEM_NR_OF_PRESETS = 4;
-#else
-static constexpr int HEM_NR_OF_PRESETS = 8;
-#endif
-
-/* Hemisphere Preset
- * - conveniently store/recall multiple configurations
- */
-#ifdef __IMXRT1062__
-#else
-class HemispherePreset : public SystemExclusiveHandler,
-    public settings::SettingsBase<HemispherePreset, HEMISPHERE_SETTINGS_COUNT> {
-public:
-    int GetAppletId(int h) {
-        return (h == LEFT_HEMISPHERE) ? values_[HEMISPHERE_SELECTED_LEFT_ID]
-                                      : values_[HEMISPHERE_SELECTED_RIGHT_ID];
-    }
-    HemisphereApplet* GetApplet(int h) {
-      int idx = HS::get_applet_index_by_id( GetAppletId(h) );
-      return HS::get_applet(idx, h);
-    }
-    void SetAppletId(int h, int id) {
-        apply_value(h, id);
-    }
-    bool is_valid() {
-        return values_[HEMISPHERE_SELECTED_LEFT_ID] != 0;
-    }
-
-    uint64_t GetClockData() {
-        return ( (uint64_t(values_[HEMISPHERE_CLOCK_DATA4]) << 48) |
-                 (uint64_t(values_[HEMISPHERE_CLOCK_DATA3]) << 32) |
-                 (uint64_t(values_[HEMISPHERE_CLOCK_DATA2]) << 16) |
-                  uint64_t(values_[HEMISPHERE_CLOCK_DATA1]) );
-    }
-    void SetClockData(const uint64_t data) {
-        apply_value(HEMISPHERE_CLOCK_DATA1, data & 0xffff);
-        apply_value(HEMISPHERE_CLOCK_DATA2, (data >> 16) & 0xffff);
-        apply_value(HEMISPHERE_CLOCK_DATA3, (data >> 32) & 0xffff);
-        apply_value(HEMISPHERE_CLOCK_DATA4, (data >> 48) & 0xffff);
-    }
-
-    // returns true if changed
-    bool StoreInputMap() {
-      // TODO: this is likely broken in v2.0
-      uint16_t cvmap = 0;
-      uint16_t trigmap = 0;
-      for (size_t i = 0; i < 4; ++i) {
-        trigmap |= (uint16_t(HS::trigmap[i].source + 1) & 0x0F) << (i*4);
-        cvmap |= (uint16_t(HS::cvmap[i].source + 1) & 0x0F) << (i*4);
-      }
-
-      bool changed = (uint16_t(values_[HEMISPHERE_TRIGMAP]) != trigmap)
-                   || (uint16_t(values_[HEMISPHERE_CVMAP]) != cvmap);
-      apply_value(HEMISPHERE_TRIGMAP, trigmap);
-      apply_value(HEMISPHERE_CVMAP, cvmap);
-
-      return changed;
-    }
-    void LoadInputMap() {
-      // TODO: this is likely broken in v2.0
-      for (size_t i = 0; i < 4; ++i) {
-        int val = (uint16_t(values_[HEMISPHERE_TRIGMAP]) >> (i*4)) & 0x0F;
-        if (val != 0)
-          HS::trigmap[i].source = val - 1;
-
-        val = (uint16_t(values_[HEMISPHERE_CVMAP]) >> (i*4)) & 0x0F;
-        if (val != 0)
-          HS::cvmap[i].source = val - 1;
-      }
-    }
-
-    uint64_t GetGlobals() {
-      return ( uint64_t(values_[HEMISPHERE_GLOBALS]) & 0xffff );
-    }
-    void SetGlobals(const uint64_t &data) {
-        apply_value(HEMISPHERE_GLOBALS, data & 0xffff);
-    }
-
-    // Manually get data for one side
-    uint64_t GetData(const HEM_SIDE h) {
-        return (uint64_t(values_[5 + h*4]) << 48) |
-               (uint64_t(values_[4 + h*4]) << 32) |
-               (uint64_t(values_[3 + h*4]) << 16) |
-               (uint64_t(values_[2 + h*4]));
-    }
-
-    /* Manually store state data for one side */
-    void SetData(const HEM_SIDE h, uint64_t &data) {
-        apply_value(2 + h*4, data & 0xffff);
-        apply_value(3 + h*4, (data >> 16) & 0xffff);
-        apply_value(4 + h*4, (data >> 32) & 0xffff);
-        apply_value(5 + h*4, (data >> 48) & 0xffff);
-    }
-
-    // TODO: I haven't updated the SysEx data structure here because I don't use it.
-    // Clock data would probably be useful if it's not too big. -NJM
-    void OnSendSysEx() {
-        // Describe the data structure for the audience
-        uint8_t V[18];
-        V[0] = (uint8_t)values_[HEMISPHERE_SELECTED_LEFT_ID];
-        V[1] = (uint8_t)values_[HEMISPHERE_SELECTED_RIGHT_ID];
-        V[2] = (uint8_t)(values_[HEMISPHERE_LEFT_DATA_B1] & 0xff);
-        V[3] = (uint8_t)((values_[HEMISPHERE_LEFT_DATA_B1] >> 8) & 0xff);
-        V[4] = (uint8_t)(values_[HEMISPHERE_RIGHT_DATA_B1] & 0xff);
-        V[5] = (uint8_t)((values_[HEMISPHERE_RIGHT_DATA_B1] >> 8) & 0xff);
-        V[6] = (uint8_t)(values_[HEMISPHERE_LEFT_DATA_B2] & 0xff);
-        V[7] = (uint8_t)((values_[HEMISPHERE_LEFT_DATA_B2] >> 8) & 0xff);
-        V[8] = (uint8_t)(values_[HEMISPHERE_RIGHT_DATA_B2] & 0xff);
-        V[9] = (uint8_t)((values_[HEMISPHERE_RIGHT_DATA_B2] >> 8) & 0xff);
-        V[10] = (uint8_t)(values_[HEMISPHERE_LEFT_DATA_B3] & 0xff);
-        V[11] = (uint8_t)((values_[HEMISPHERE_LEFT_DATA_B3] >> 8) & 0xff);
-        V[12] = (uint8_t)(values_[HEMISPHERE_RIGHT_DATA_B3] & 0xff);
-        V[13] = (uint8_t)((values_[HEMISPHERE_RIGHT_DATA_B3] >> 8) & 0xff);
-        V[14] = (uint8_t)(values_[HEMISPHERE_LEFT_DATA_B4] & 0xff);
-        V[15] = (uint8_t)((values_[HEMISPHERE_LEFT_DATA_B4] >> 8) & 0xff);
-        V[16] = (uint8_t)(values_[HEMISPHERE_RIGHT_DATA_B4] & 0xff);
-        V[17] = (uint8_t)((values_[HEMISPHERE_RIGHT_DATA_B4] >> 8) & 0xff);
-
-        // Pack it up, ship it out
-        UnpackedData unpacked;
-        unpacked.set_data(18, V);
-        PackedData packed = unpacked.pack();
-        SendSysEx(packed, 'H');
-    }
-
-    void OnReceiveSysEx() {
-        uint8_t V[18];
-        if (ExtractSysExData(V, 'H')) {
-            values_[HEMISPHERE_SELECTED_LEFT_ID] = V[0];
-            values_[HEMISPHERE_SELECTED_RIGHT_ID] = V[1];
-            values_[HEMISPHERE_LEFT_DATA_B1] = ((uint16_t)V[3] << 8) + V[2];
-            values_[HEMISPHERE_RIGHT_DATA_B1] = ((uint16_t)V[5] << 8) + V[4];
-            values_[HEMISPHERE_LEFT_DATA_B2] = ((uint16_t)V[7] << 8) + V[6];
-            values_[HEMISPHERE_RIGHT_DATA_B2] = ((uint16_t)V[9] << 8) + V[8];
-            values_[HEMISPHERE_LEFT_DATA_B3] = ((uint16_t)V[11] << 8) + V[10];
-            values_[HEMISPHERE_RIGHT_DATA_B3] = ((uint16_t)V[13] << 8) + V[12];
-            values_[HEMISPHERE_LEFT_DATA_B4] = ((uint16_t)V[15] << 8) + V[14];
-            values_[HEMISPHERE_RIGHT_DATA_B4] = ((uint16_t)V[17] << 8) + V[16];
-        }
-    }
-
-  // TOTAL EEPROM SIZE: 8 presets * 32 bytes
-  SETTINGS_ARRAY_DECLARE() {{
-    {0, 0, 255, "Applet ID L", NULL, settings::STORAGE_TYPE_U8},
-    {0, 0, 255, "Applet ID R", NULL, settings::STORAGE_TYPE_U8},
-    {0, 0, 65535, "Data L block 1", NULL, settings::STORAGE_TYPE_U16},
-    {0, 0, 65535, "Data R block 1", NULL, settings::STORAGE_TYPE_U16},
-    {0, 0, 65535, "Data L block 2", NULL, settings::STORAGE_TYPE_U16},
-    {0, 0, 65535, "Data R block 2", NULL, settings::STORAGE_TYPE_U16},
-    {0, 0, 65535, "Data L block 3", NULL, settings::STORAGE_TYPE_U16},
-    {0, 0, 65535, "Data R block 3", NULL, settings::STORAGE_TYPE_U16},
-    {0, 0, 65535, "Data L block 4", NULL, settings::STORAGE_TYPE_U16},
-    {0, 0, 65535, "Data R block 4", NULL, settings::STORAGE_TYPE_U16},
-    {0, 0, 65535, "Clock data 1", NULL, settings::STORAGE_TYPE_U16},
-    {0, 0, 65535, "Clock data 2", NULL, settings::STORAGE_TYPE_U16},
-    {0, 0, 65535, "Clock data 3", NULL, settings::STORAGE_TYPE_U16},
-    {0, 0, 65535, "Clock data 4", NULL, settings::STORAGE_TYPE_U16},
-    {0, 0, 65535, "Trig Input Map", NULL, settings::STORAGE_TYPE_U16},
-    {0, 0, 65535, "CV Input Map", NULL, settings::STORAGE_TYPE_U16},
-    {0, 0, 65535, "Misc Globals", NULL, settings::STORAGE_TYPE_U16}
-  }};
-};
-SETTINGS_ARRAY_DEFINE(HemispherePreset);
-
-// 1 extra preset for global data... it's a dirty hack for T32.
-HemispherePreset hem_presets[HEM_NR_OF_PRESETS + 1];
-HemispherePreset *hem_active_preset = 0;
-#endif
-
-////////////////////////////////////////////////////////////////////////////////
-//// Hemisphere Manager
-////////////////////////////////////////////////////////////////////////////////
 
 using namespace HS;
 
@@ -232,13 +56,7 @@ void ReceiveManagerSysEx();
 OC_APP_CLASS(AppHemisphere, TWOCCS("HS"), "Hemisphere", "Applets"),
   public HSApplication {
 public:
-  OC_APP_INTERFACE_DECLARE(AppHemisphere,
-#ifdef __IMXRT1062__
-  0 // no EEPROM needed on T4
-#else
-  HemispherePreset::storageSize() * HEM_NR_OF_PRESETS + 1
-#endif
-  );
+  OC_APP_INTERFACE_DECLARE(AppHemisphere, 0);
 
     void Start() {
         select_mode = -1; // Not selecting
@@ -264,72 +82,17 @@ public:
     }
 
     void Resume() {
-#ifdef __IMXRT1062__
         // This loads only from LFS, assuming Hemisphere is only used on T40 without SD cards...
         if (PhzConfig::load_config(PRESET_FILENAME))
           LoadGlobals();
 
         if (preset_id < 0)
           LoadFromPreset(0);
-#else
-        if (!hem_active_preset)
-            LoadFromPreset(0);
-#endif
     }
     void Suspend() {
-#ifdef __IMXRT1062__
         if (HS::auto_save_enabled)
             StoreToPreset(preset_id);
-#else
-        if (hem_active_preset) {
-            if (HS::auto_save_enabled || 0 == preset_id) StoreToPreset(preset_id, !HS::auto_save_enabled);
-            hem_active_preset->OnSendSysEx();
-        }
-#endif
     }
-
-#if defined(__MK20DX256__)
-    void StoreToPreset(HemispherePreset* preset, bool skip_eeprom = false) {
-        bool doSave = (preset != hem_active_preset);
-
-        hem_active_preset = preset;
-        for (int h = 0; h < 2; h++)
-        {
-            int index = my_applet[h];
-            if (hem_active_preset->GetAppletId(HEM_SIDE(h)) != appletIds[index])
-                doSave = 1;
-            hem_active_preset->SetAppletId(HEM_SIDE(h), appletIds[index]);
-
-            uint64_t data = HS::get_applet(index, h)->OnDataRequest();
-            if (data != applet_data[h]) doSave = 1;
-            applet_data[h] = data;
-            hem_active_preset->SetData(HEM_SIDE(h), data);
-        }
-        uint64_t data = ClockSetup_instance.OnDataRequest();
-        if (data != clock_data) doSave = 1;
-        clock_data = data;
-        hem_active_preset->SetClockData(data);
-
-        data = ClockSetup_instance.GetGlobals();
-        if (data != global_data) doSave = 1;
-        global_data = data;
-        hem_active_preset->SetGlobals(data);
-
-        if (hem_active_preset->StoreInputMap()) doSave = 1;
-
-        // initiate actual EEPROM save - ONLY if necessary!
-        if (doSave && !skip_eeprom) {
-          // initiate actual EEPROM save
-          OC::CORE::app_isr_enabled = false;
-          //OC::draw_save_message(32);
-          OC::save_app_data();
-          //OC::draw_save_message(64);
-          OC::CORE::app_isr_enabled = true;
-
-          PokePopup(HS::MESSAGE_POPUP, "PRESET SAVED!");
-        }
-    }
-#endif
 
     // lower 9 bits of PhzConfig KEY
     enum PresetDataKeys : uint16_t {
@@ -372,7 +135,6 @@ public:
 
     void StoreToPreset(int id, bool skip_eeprom = false) {
       if (id < 0 || id >= HEM_NR_OF_PRESETS) return;
-#ifdef __IMXRT1062__
         uint16_t preset_key = id << 9;
 
         // clock data
@@ -421,7 +183,7 @@ public:
             Pack(data, PackLocation{h*8,8}, appletIds[index]);
 
             // applet data
-            applet_data[h] = HS::get_applet(index, h)->OnDataRequest();
+            applet_data[h] = HS::get_applet(index, HEM_SIDE(h))->OnDataRequest();
             PhzConfig::setValue(preset_key | (APPLET_L_DATA_KEY + h), applet_data[h]);
         }
 
@@ -474,16 +236,12 @@ public:
 
         if (PhzConfig::save_config(PRESET_FILENAME))
           PokePopup(HS::MESSAGE_POPUP, "PRESET SAVED!");
-#else
-        StoreToPreset( (HemispherePreset*)(hem_presets + id), skip_eeprom );
-#endif
         preset_id = id;
     }
     void LoadFromPreset(int id) {
       if (id < 0 || id >= HEM_NR_OF_PRESETS) return;
 
         preset_id = id;
-#ifdef __IMXRT1062__
         // T4.x uses a LittleFS file via PhzConfig
         uint16_t preset_key = id << 9;
         uint64_t data;
@@ -499,7 +257,7 @@ public:
             // applet data
             PhzConfig::getValue(preset_key | (APPLET_L_DATA_KEY + h), applet_data[h]);
             SetApplet(HEM_SIDE(h), index);
-            HS::get_applet(index, h)->OnDataReceive(applet_data[h]);
+            HS::get_applet(index, HEM_SIDE(h))->OnDataReceive(applet_data[h]);
         }
 
         // clock data
@@ -556,27 +314,6 @@ public:
           HS::frame.output_atten[i] = has_output_atten ? Unpack(data, PackLocation{i*8, 8}) : 60;
         }
 
-#else
-        // T3.2 uses EEPROM interface
-        hem_active_preset = (HemispherePreset*)(hem_presets + id);
-        if (hem_active_preset->is_valid()) {
-            clock_data = hem_active_preset->GetClockData();
-            ClockSetup_instance.OnDataReceive(clock_data);
-
-            global_data = hem_active_preset->GetGlobals();
-            ClockSetup_instance.SetGlobals(global_data);
-
-            hem_active_preset->LoadInputMap();
-
-            for (int h = 0; h < 2; h++)
-            {
-                int index = HS::get_applet_index_by_id( hem_active_preset->GetAppletId(h) );
-                applet_data[h] = hem_active_preset->GetData(HEM_SIDE(h));
-                SetApplet(HEM_SIDE(h), index);
-                HS::get_applet(index, h)->OnDataReceive(applet_data[h]);
-            }
-        }
-#endif
         PokePopup(PRESET_POPUP, OC::Strings::capital_letters[id]);
     }
 
@@ -647,30 +384,6 @@ public:
       if (next_id != preset_id)
         QueuePresetLoad(next_id);
     }
-#ifdef __IMXRT1062__
-#else
-    // T32 hacks for extra settings
-    void StoreExtras() {
-      // store hidden applet mask in secret preset
-      hem_presets[HEM_NR_OF_PRESETS].SetData(HEM_SIDE(0), HS::hidden_applets[0]);
-      hem_presets[HEM_NR_OF_PRESETS].SetData(HEM_SIDE(1), HS::hidden_applets[1]);
-
-      hem_presets[HEM_NR_OF_PRESETS].SetGlobals(HS::frame.MIDIState.pc_channel);
-
-      uint64_t data = PackPackables(jump_trig_);
-      hem_presets[HEM_NR_OF_PRESETS].SetClockData(data);
-    }
-    void LoadExtras() {
-      HS::hidden_applets[0] = hem_presets[HEM_NR_OF_PRESETS].GetData(HEM_SIDE(0));
-      HS::hidden_applets[1] = hem_presets[HEM_NR_OF_PRESETS].GetData(HEM_SIDE(1));
-
-      HS::frame.MIDIState.pc_channel =
-        constrain((int)hem_presets[HEM_NR_OF_PRESETS].GetGlobals(), 0, 17);
-
-      uint64_t data = hem_presets[HEM_NR_OF_PRESETS].GetClockData();
-      UnpackPackables(data, jump_trig_);
-    }
-#endif
 
     // does not modify the preset, only the manager
     void SetApplet(HEM_SIDE hemisphere, int index) {
@@ -706,9 +419,9 @@ public:
             int index = my_applet[h];
 
             if (HS::clock_m.auto_reset)
-                HS::get_applet(index, h)->Reset();
+                HS::get_applet(index, HEM_SIDE(h))->Reset();
 
-            HS::get_applet(index, h)->Controller();
+            HS::get_applet(index, HEM_SIDE(h))->Controller();
         }
         HemisphereApplet::ProcessCursors();
     }
@@ -724,7 +437,7 @@ public:
         return;
       }
 
-      HS::get_applet(index, zoom_slot)->BaseView(true, zoom_cursor < 0);
+      HS::get_applet(index, HEM_SIDE(zoom_slot))->BaseView(true, zoom_cursor < 0);
 
       // draw cursor for editing applet select and input maps
       if (zoom_cursor < 0) {
@@ -827,7 +540,7 @@ public:
             for (int h = 0; h < 2; h++)
             {
                 int index = my_applet[h];
-                HS::get_applet(index, h)->BaseView();
+                HS::get_applet(index, HEM_SIDE(h))->BaseView();
             }
 
             if (select_mode == LEFT_HEMISPHERE) graphics.drawFrame(0, 0, 64, 64);
@@ -854,7 +567,7 @@ public:
 
     void DelegateEncoderPush(const UI::Event &event) {
         bool down = (event.type == UI::EVENT_BUTTON_DOWN);
-        int h = (event.control == OC::CONTROL_BUTTON_L) ? LEFT_HEMISPHERE : RIGHT_HEMISPHERE;
+        HEM_SIDE h = (event.control == OC::CONTROL_BUTTON_L) ? LEFT_HEMISPHERE : RIGHT_HEMISPHERE;
 
         if (view_state == CONFIG_MENU) {
             // button release for config screen
@@ -876,7 +589,7 @@ public:
             case -1:
             {
               int index = my_applet[zoom_slot];
-              HS::get_applet(index, zoom_slot)->OnButtonPress();
+              HS::get_applet(index, HEM_SIDE(zoom_slot))->OnButtonPress();
               break;
             }
 
@@ -923,7 +636,7 @@ public:
 
     void DelegateSelectButtonPush(const UI::Event &event) {
         bool down = (event.type == UI::EVENT_BUTTON_DOWN);
-        const int hemisphere = (event.control == OC::CONTROL_BUTTON_A) ? LEFT_HEMISPHERE : RIGHT_HEMISPHERE;
+        const HEM_SIDE hemisphere = (event.control == OC::CONTROL_BUTTON_A) ? LEFT_HEMISPHERE : RIGHT_HEMISPHERE;
 
         if (!down && (preset_cursor || view_state != APPLETS)) {
             // cancel preset select, or config screen on select button release
@@ -998,7 +711,7 @@ public:
     }
 
     void DelegateEncoderMovement(const UI::Event &event) {
-        HEM_SIDE h = (event.control == OC::CONTROL_ENCODER_L) ? LEFT_HEMISPHERE : RIGHT_HEMISPHERE;
+        const HEM_SIDE h = (event.control == OC::CONTROL_ENCODER_L) ? LEFT_HEMISPHERE : RIGHT_HEMISPHERE;
         const int increment = event.value;
 
         if (HS::q_edit) {
@@ -1031,7 +744,7 @@ public:
             zoom_cursor = (event.value > 0)? 0 : -1;
           else if (zoom_cursor < 0) { // right enc is normal applet behavior
             int index = my_applet[zoom_slot];
-            HS::get_applet(index, zoom_slot)->OnEncoderMove(increment);
+            HS::get_applet(index, HEM_SIDE(zoom_slot))->OnEncoderMove(increment);
           } else if (isEditing) { // either enc changes config value
             switch (zoom_cursor)
             {
@@ -1250,15 +963,11 @@ private:
         }
     }
     void DeletePreset(int id) {
-#ifdef __IMXRT1062__
       uint16_t preset_key = id << 9;
       // non-global values are all 0-99 in the enum
       for (int i = 0; i < 100; ++i) {
         PhzConfig::deleteKey(preset_key | i);
       }
-#else
-      hem_presets[id].SetAppletId(0, 0);
-#endif
     }
     void ConfigButtonPush(int h) {
         if (preset_cursor) {
@@ -1500,13 +1209,9 @@ private:
         gfxDisplayInputMapEditor();
     }
 
-    bool isValidPreset(int id) {
-#ifdef __IMXRT1062__
+    bool isValidPreset(int id) const {
       uint64_t data;
       return PhzConfig::getValue(id << 9 | APPLET_METADATA_KEY, data);
-#else
-      return hem_presets[id].is_valid();
-#endif
     }
 
     const uint8_t* GetAppletIcon(int id, size_t h) const {
@@ -1555,12 +1260,8 @@ private:
 };
 
 void ReceiveManagerSysEx() {
-#ifdef __IMXRT1062__
     // TODO: reimplement SysEx backup
-#else
-    if (hem_active_preset)
-        hem_active_preset->OnReceiveSysEx();
-#endif
+    //if (hem_active_preset) hem_active_preset->OnReceiveSysEx();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1572,34 +1273,12 @@ void AppHemisphere::Init() {
   BaseStart();
 }
 
-#ifdef __IMXRT1062__
 size_t AppHemisphere::SaveAppData(util::StreamBufferWriter &stream_buffer) const {
   return 0;
 }
 size_t AppHemisphere::RestoreAppData(util::StreamBufferReader &stream_buffer) {
   return 0;
 }
-#else
-size_t AppHemisphere::SaveAppData(util::StreamBufferWriter &stream_buffer) const {
-  StoreExtras();
-
-  for (int i = 0; i < HEM_NR_OF_PRESETS + 1; ++i) {
-    hem_presets[i].Save(stream_buffer);
-  }
-  return stream_buffer.written();
-}
-
-size_t AppHemisphere::RestoreAppData(util::StreamBufferReader &stream_buffer) {
-  for (int i = 0; i < HEM_NR_OF_PRESETS + 1; ++i) {
-    hem_presets[i].Restore(stream_buffer);
-  }
-
-  // using secret hidden preset for extra data
-  LoadExtras();
-
-  return stream_buffer.read();
-}
-#endif
 
 void AppHemisphere::Process(OC::IOFrame *ioframe) {
   BaseController(ioframe);
