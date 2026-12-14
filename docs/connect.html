@@ -42,8 +42,8 @@
   #consoleview { white-space:pre; display:block;
                  align-items:center; justify-content:center; }
 
-  #control { display:flex; flex-wrap:wrap; gap:18px; align-items:center; justify-content:center;
-             padding:12px; background:#0c0c0e; border-top:1px solid #222; }
+  #control, #presets { display:flex; flex-wrap:wrap; gap:18px; align-items:center; justify-content:center;
+             padding:12px; background:#0c0c0e; border-bottom:1px solid #222; }
   .hint { text-align:center; align-items:center; font-size:11px; color:#555; }
   .frozen { opacity:50%; }
   .viewing { border: 3px dotted green; }
@@ -82,6 +82,7 @@
     <span class="sep"></span>
     <button id="serialcon">Console</button>
     <button id="t-control">Controls</button>
+    <button id="t-presets">Presets</button>
     <span class="sep"></span>
     <button id="save" disabled="">Save PNG</button>
     <span class="sep"></span>
@@ -90,6 +91,8 @@
     <span id="clock-status"></span>
     <span id="status">Web Serial: click Connect and pick the module's serial port.</span>
   </div>
+
+  <div id="presets"></div>
 
   <div id="control">
     <div class="btn-grid">
@@ -183,6 +186,8 @@ const clearConsole = ()=> $("consoleview").textContent = "";
 const OLED_W = 128;
 const OLED_H = 64;
 const BG = [8, 8, 10];
+const PRESET_COUNT = 16;
+
 function get_scale(){
   const vertpad = $("bar").getBoundingClientRect().height + $("control").getBoundingClientRect().height;
   return Math.max(1, Math.min(9, Math.floor(Math.min((window.innerWidth - 80) / OLED_W, (window.innerHeight - vertpad) / OLED_H)))) / 2;
@@ -520,6 +525,7 @@ async function _recover(){
       await port.open(OPEN_OPTS);
       writer = port.writable.getWriter();
       reader = port.readable.getReader();
+      await writer.write(enc.encode("Pew!")); // unlock phrase
 
       setStatus("Reconnected.");
       pumpPromise = pump();
@@ -556,6 +562,10 @@ function toggle_controls(){
   $("control").hidden = !$("control").hidden;
   $("t-control").classList.toggle("on", !$("control").hidden);
 }
+function toggle_presets(){
+  $("presets").hidden = !$("presets").hidden;
+  $("t-presets").classList.toggle("on", !$("presets").hidden);
+}
 
 // ---- remote control ----
 async function sendControl(sel){
@@ -565,7 +575,7 @@ async function sendControl(sel){
 async function sendCmd(cmd){
   if (!writer) return;
   try { await writer.write(enc.encode(cmd)); } catch(e){}
-  await sleep(100);
+  //await sleep(100);
 }
 
 // ---- save PNG ---------------------------------------------------------------------
@@ -659,6 +669,7 @@ $("disconnect").onclick = disconnect;
 $("hey").onclick = ()=>{ sayhey = true; };
 $("save").onclick = savePng;
 $("t-control").onclick = toggle_controls;
+$("t-presets").onclick = toggle_presets;
 $("mainbtn").onclick = ()=>switchTo(0);
 $("quadbtn").onclick = ()=>switchTo(1);
 $("serialcon").onclick = ()=>switchTo(2);
@@ -701,9 +712,23 @@ $("lfs-btn").onclick = ()=>{ cmd_q = "l"; };
 $("sdcard-btn").onclick = ()=>{ cmd_q = "s"; };
 $("crash-btn").onclick = ()=>{ cmd_q = "?"; };
 
+function populatePresets(){
+  const pbar = $("presets");
+  let btns = "";
+  for(let i=0; i<PRESET_COUNT; ++i){
+    btns += `<button id="preset${i}">${i+1}</button>`;
+  }
+  pbar.innerHTML = btns;
+  for(let i=0; i<PRESET_COUNT; ++i){
+    $("preset"+i).onclick = (e)=>{ sendCmd((e.shiftKey?"PP":"p")+String.fromCharCode(33+i)); };
+  }
+}
+
+populatePresets();
 switchTo(0);
 initMIDI();
 toggle_controls();
+toggle_presets();
 
 </script>
 

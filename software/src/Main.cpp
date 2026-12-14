@@ -648,11 +648,12 @@ void SerialHandler() {
           OC::ui.Inject(UI::EVENT_MISC, UI::MISC_PRESET_LOAD, c - 33, 0);
           continue;
 
-        // TODO: overlaps with "Pew!" unlock phrase!
-        // luckily 'e' - 33 == 68, which is currently out-of-range...
-        case 'P': // preset save
-          OC::ui.Inject(UI::EVENT_MISC, UI::MISC_PRESET_SAVE, c - 33, 0);
-          continue;
+        // 'PPn' == preset save
+        case 'P':
+          if (cmd_bytes[2] == 'P') {
+            OC::ui.Inject(UI::EVENT_MISC, UI::MISC_PRESET_SAVE, c - 33, 0);
+            continue;
+          }
 
         default: break;
       }
