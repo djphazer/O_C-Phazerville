@@ -653,9 +653,6 @@ private:
 FLASHMEM void BeatCount::Start() {
   beats = 4;
   note_idx = 1;   // x/4
-  // default inputs: trigger 1 = clock, trigger 2 = reset (changeable on the config page)
-  HS::trigmap[io_offset].SetGateInput(0);
-  HS::trigmap[io_offset + 1].SetGateInput(1);
   out[0] = beatcount::kOutRatioX1;
   out[1] = beatcount::kOutRst;
   phrase = false;
@@ -667,7 +664,7 @@ FLASHMEM void BeatCount::Controller() {
   // pulses on the clock input win; the internal clock only counts when they
   // have been missing for a while (edge detected here, so a clock multiplier
   // on the channel can't hide the input)
-  const bool gate = HS::trigmap[io_offset].Gate();
+  const bool gate = Gate(0);
   const bool ext = gate && !last_gate;
   last_gate = gate;
   if (ext) ext_idle = 0;
@@ -708,9 +705,8 @@ FLASHMEM void BeatCount::View() {
   gfxEndCursor(cursor == NOTE);
 
   Painter p{this};
-  // phrase boxes, right of the time signature; the current one blinks at ~2 Hz
-  const bool blink_on = (HS::get_tick() / (HEMISPHERE_CLOCK_TICKS * 250)) & 1;
-  beatcount::DrawPhrases(p, 36, 13, counter.bar, counter.started, blink_on);
+  // phrase boxes, right of the time signature; the current one blinks
+  beatcount::DrawPhrases(p, 36, 13, counter.bar, counter.started, CursorBlink());
 
   if (cursor >= OUT_A) {
     DrawSettings();

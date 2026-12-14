@@ -52,6 +52,3 @@ Move the cursor past the note value. The time signature and phrase boxes stay on
 | Count | End | `End` = endless, `Phr` = phrase (bars 1–32) |
 
 All settings, including the Clock Setup PPQN, are saved with the Quadrants preset.
-
-### Source
-`software/src/applets/BeatCount.h`, self-contained. The counter logic and drawing code are `constexpr` and checked at compile time with `static_assert`s, so a change that breaks counting doesn't build.
