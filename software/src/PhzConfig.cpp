@@ -241,9 +241,18 @@ FLASHMEM bool XenoFS::migrate(uint32_t src_base, uint32_t src_size, uint32_t src
 ConfigMap cfg_store;
 ConfigMap data_store;
 
-// Specify size to use of onboard Teensy Program Flash chip.
-// the maximum flash available for LittleFS is 960 blocks of 1024 bytes
+// Size in bytes to use of onboard Teensy Program Flash chip.
+// Max flash available for LFS:
+//    T40: 960 blocks of 1024 bytes
+//    T41: 6912 blocks of 1024 bytes
+// Each T41 boot slot is 1 MB, and we ship 3 of them, which leaves 3840K.
+// (4 MB might be risky... slot3.ld would clobber it; slot2.ld is sus)
+// If we settle on ONE boot slot, we could allocate up to ~5.5MB.
+#ifdef ARDUINO_TEENSY41
+static constexpr uint32_t diskSize = 1024 * 1024 * 4;
+#else
 static constexpr uint32_t diskSize = 1024 * 512;
+#endif
 static uint32_t disk_size() { return diskSize; }
 // custom file format header
 static constexpr uint32_t HEADER_SIZE = 12;

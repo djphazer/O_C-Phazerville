@@ -27,9 +27,8 @@ if "USB_AUDIO" in defines:
 if "USB_MTPDISK" in defines:
     tag += "+MTP"
 
-if "T41" not in env['PIOENV']:
-    version = get_version()
-    for item in defines:
-        if item[0] == 'OC_VERSION_EXTRA':
-            version += item[1].strip('"')
-    env.Replace(PROGNAME=f"o_C-phazerville-{version}-{tag}")
+version = get_version()
+for item in defines:
+    if item[0] == 'OC_VERSION_EXTRA':
+        version += item[1].strip('"')
+env.Replace(PROGNAME=f"o_C-phazerville-{version}-{tag}")
