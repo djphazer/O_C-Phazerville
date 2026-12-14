@@ -467,7 +467,7 @@ private:
         }
     }
 
-    bool QueuesAvailable() const {
+    bool QueuesAvailable() {
         for (int ch = 0; ch < Channels(); ch++)
             if (!record_queue[ch].available()) return false;
         return true;

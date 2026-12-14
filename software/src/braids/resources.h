@@ -141,8 +141,8 @@ extern const uint16_t chr_characters[];
 #define LUT_BELL_SIZE 257
 #define LUT_FOF_ENVELOPE 14
 #define LUT_FOF_ENVELOPE_SIZE 1025
-#define LUT_ENV_EXPO 15
-#define LUT_ENV_EXPO_SIZE 257
+// #define LUT_ENV_EXPO 15
+// #define LUT_ENV_EXPO_SIZE 257
 #define LUT_BLEP 0
 #define LUT_BLEP_SIZE 5429
 #define LUT_BLOWING_JET 1

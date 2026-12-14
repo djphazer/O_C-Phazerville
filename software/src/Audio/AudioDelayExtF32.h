@@ -171,10 +171,10 @@ private:
     if (target.phase < CrossfadeSamples) {
       buffer.ReadFromSecondsAgo(target.target, temp_buff, ChunkSize);
       arm_mult_f32(
-        temp_buff, xfade_in_scalars + target.phase, temp_buff, ChunkSize
+        temp_buff, const_cast<float*>(xfade_in_scalars + target.phase), temp_buff, ChunkSize
       );
       arm_mult_f32(
-        chunk_out, xfade_out_scalars + target.phase, chunk_out, ChunkSize
+        chunk_out, const_cast<float*>(xfade_out_scalars + target.phase), chunk_out, ChunkSize
       );
       arm_add_f32(chunk_out, temp_buff, chunk_out, ChunkSize);
       target.phase += ChunkSize;

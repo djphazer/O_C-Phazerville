@@ -33,9 +33,9 @@ public:
         set_loop(0);
     }
 
-    byte divide() {return (data & 0x1f) + 1;}
-    byte loop() {return ((data >> 5) & 0x01);}
-    byte track() {return ((data >> 6) & 0x03) + 1;}
+    const byte divide() const {return (data & 0x1f) + 1;}
+    const byte loop() const {return ((data >> 5) & 0x01);}
+    const byte track() const {return ((data >> 6) & 0x03) + 1;}
 
     void set_divide(byte divide_) {
         divide_ = constrain(divide_, 1, 32) - 1;

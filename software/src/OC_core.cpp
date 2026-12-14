@@ -8,7 +8,11 @@ UI::EventQueue<IO_BUFFER_SIZE> task_queue;
 size_t OC::CORE::queue_max = 0;
 
 void OC::CORE::DeferTask(Task t) {
-  task_queue.PushEvent(UI::EVENT_MISC, t, ticks & 0xffff, 0);
+  // EventType type;
+  // uint16_t control;
+  // int16_t value;
+  // uint16_t mask;
+  task_queue.PushEvent(UI::EVENT_MISC, uint16_t(t), int16_t(ticks & 0xffff), uint16_t(0));
 }
 void OC::CORE::FlushTasks() {
   int i = 0; // yield after a certain number to prevent UI and gfx freeze

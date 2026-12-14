@@ -242,7 +242,7 @@ public:
   void Paste(HEM_SIDE side) {
     const int c = cursor[side];
     const int copy_slot = copy_src % Slots;
-    if (copy_src >= 0 && copy_src < Slots * 2 && copy_src != (c + Slots * side)) {
+    if (copy_src >= 0 && copy_src < int(Slots * 2) && copy_src != int(c + Slots * side)) {
       const bool s = IsStereo(c);
       if (s == IsStereo(copy_slot)) {
         array<uint64_t, APPLET_CONFIG_SIZE> data = {0};
@@ -251,8 +251,8 @@ public:
           get_selected_stereo_applet(copy_slot).OnDataRequest(data);
           get_selected_stereo_applet(c).OnDataReceive(data);
         } else {
-          ChangeMonoApplet(side, c, selected_mono_applets[copy_src >= Slots][copy_slot]);
-          get_selected_mono_applet(HEM_SIDE(copy_src >= Slots), copy_slot).OnDataRequest(data);
+          ChangeMonoApplet(side, c, selected_mono_applets[copy_src >= (int)Slots][copy_slot]);
+          get_selected_mono_applet(HEM_SIDE(copy_src >= (int)Slots), copy_slot).OnDataRequest(data);
           get_selected_mono_applet(side, c).OnDataReceive(data);
         }
         HS::PokePopup(HS::MESSAGE_POPUP, "Applet Copied!");
@@ -696,7 +696,7 @@ private:
     if (IsStereo(slot)) {
       const char* name = get_listed_stereo_applet(slot);
       const int l = static_cast<int>(strlen(name));
-      const bool copied = copy_src >= 0 && slot == copy_src % Slots;
+      const bool copied = copy_src >= 0 && slot == int(copy_src % Slots);
       if (state[0] != EDIT_APPLET && state[1] != EDIT_APPLET) {
         gfxPrint(64 - l * 3, y, name);
         if (copied) { gfxFrame(32, y-1, 64, 10, true); }
@@ -713,7 +713,7 @@ private:
         if (state[side] != EDIT_APPLET) {
           const char* name = get_listed_mono_applet(side, slot);
           const int l = static_cast<int>(strlen(name));
-          const bool copied = (slot + Slots * side) == copy_src;
+          const bool copied = int(slot + Slots * side) == copy_src;
           gfxPrint(8 + side * (110 - l * 6), y, name);
           // dotted frame for applet Copy
           if (copied) { gfxFrame(64 * side, y-1, 64, 10, true); }

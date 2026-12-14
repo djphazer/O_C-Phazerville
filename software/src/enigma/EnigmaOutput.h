@@ -72,12 +72,12 @@ public:
     }
 
     // Getters
-    byte output() {return out;}
-    byte track() {return tk;}
-    byte type() {return ty;}
-    byte scale() {return sc;}
-    byte midi_channel() {return mc;}
-    int GetDeferredNote() {return deferred_note;}
+    const byte output() const {return out;}
+    const byte track() const {return tk;}
+    const byte type() const {return ty;}
+    const byte scale() const {return sc;}
+    const byte midi_channel() const {return mc;}
+    const int GetDeferredNote() const {return deferred_note;}
 
     // Setters
     void set_output(byte output_) {out = constrain(output_, 0, 3);}

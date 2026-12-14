@@ -222,7 +222,7 @@ FLASHMEM __attribute__((noinline)) void BootMenu(const bool show) {
     if (x_held) choice = 2;
     if (y_held) choice = 3;
     if (choice > -1) {
-      if (OC::calibration_data.bootchoice() != choice) {
+      if (OC::calibration_data.bootchoice() != (uint32_t)choice) {
         OC::calibration_data.set_bootchoice(choice);
         if (z_held) {
           save = true;

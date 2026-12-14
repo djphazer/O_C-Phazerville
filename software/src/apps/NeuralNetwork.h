@@ -272,7 +272,7 @@ private:
     //     Bits 8-13: Neuron outputs
     uint16_t source_state = 0;
 
-    void DrawInterface() {
+    void DrawInterface() const {
         gfxHeader("Neural Net");
         gfxPrint(128 - 42, 1, "Setup ");
         gfxPrint(setup + 1);
@@ -280,7 +280,7 @@ private:
         else DrawSelectorScreen();
     }
 
-    void DrawSelectorScreen() {
+    void DrawSelectorScreen() const {
         // Draw the neurons
         uint8_t offset_ix = setup * 6;
         for (uint8_t n = 0; n < 6; n++)
@@ -344,7 +344,7 @@ private:
         if (selected == 6 && CursorBlink()) gfxLine(118, 16, 118, 60);
     }
 
-    void DrawEditScreen() {
+    void DrawEditScreen() const {
         if (selected < 6) {
             // Draw the neuron header
             gfxPrint(0, 15, "#");
@@ -391,7 +391,7 @@ private:
         }
     }
 
-    void DrawCopyScreen() {
+    void DrawCopyScreen() const {
         gfxHeader("Copy");
 
         gfxPos(8, 28);
@@ -459,13 +459,13 @@ private:
         for (uint8_t o = 0; o < 16; o++) settings_.apply_value(ix++, output_neuron[o]);
     }
 
-    void DrawLarge(uint8_t ix) {
+    void DrawLarge(uint8_t ix) const {
         if (neuron[ix].type == LogicGate::TL_NEURON) DrawTLNeuron(ix);
         else DrawLogicGate(ix);
     }
 
     //////// LOGIC GATE EDIT SCREEN REPRESENTATIONS
-    void DrawTLNeuron(uint8_t ix) {
+    void DrawTLNeuron(uint8_t ix) const {
         // Draw Dendrites
         int dendrite_weight[3] = {neuron[ix].weight1, neuron[ix].weight2, neuron[ix].weight3};
         for (int d = 0; d < 3; d++)
@@ -493,7 +493,7 @@ private:
         gfxCircle(112, 38, 12 + (r * 2));
     }
 
-    void DrawLogicGate(uint8_t ix) {
+    void DrawLogicGate(uint8_t ix) const {
         if (neuron[ix].type != LogicGate::NONE) {
             DrawInputs(ix);
             DrawBody(ix);
@@ -502,7 +502,7 @@ private:
         }
     }
 
-    void DrawInputs(uint8_t ix) {
+    void DrawInputs(uint8_t ix) const {
         if (neuron[ix].type == LogicGate::NOT) {
             gfxDottedLine(64, 36, 76, 36, neuron[ix].SourceValue(0) ? 1 : 3);
         } else {
@@ -511,7 +511,7 @@ private:
         }
     }
 
-    void DrawBody(uint8_t ix) {
+    void DrawBody(uint8_t ix) const {
       switch(neuron[ix].type) {
         case LogicGate::NOT:
             gfxLine(76, 20, 76, 52);
@@ -569,7 +569,7 @@ private:
       }
     }
 
-    void DrawNegation(uint8_t ix) {
+    void DrawNegation(uint8_t ix) const {
         if (neuron[ix].type == LogicGate::NOT
          || neuron[ix].type == LogicGate::NAND
          || neuron[ix].type == LogicGate::NOR
@@ -581,7 +581,7 @@ private:
         }
     }
 
-    void DrawOutput(uint8_t ix) {
+    void DrawOutput(uint8_t ix) const {
         int y = 0;
         if (neuron[ix].state) {
           // Shimmer

@@ -344,7 +344,7 @@ private:
     int8_t step_param = 0; // 0=Step#, 1=TM, 2=p, 3=Repeats, 4=Transpose
     int8_t track_param = 0; // 0=Clock Divide, 1=Loop
 
-    void DrawHeader() {
+    void DrawHeader() const {
         const char * const mode_names[] = {
           "Library", "Assign", "Song", "Play", "New Song",
         };
@@ -353,7 +353,7 @@ private:
     }
 
     // DrawInterface()'s job is to delegate to the various mode screens.
-    void DrawInterface() {
+    void DrawInterface() const {
         switch(mode) {
             case ENIGMA_CONFIRM_RESET : DrawResetScreen();
                                         break;
@@ -373,14 +373,14 @@ private:
         }
     }
 
-    void DrawResetScreen() {
+    void DrawResetScreen() const {
         gfxPrint(0, 15, "Erase song and reset");
         gfxPrint(0, 25, "outputs: Sure?");
         gfxPrint(96, 55, "[YES]");
         gfxPrint(0, 55, "[NO]");
     }
 
-    void DrawLibraryInterface() {
+    void DrawLibraryInterface() const {
         // Draw the left side, the selector
         for (int line = 0; line < 4; line++)
         {
@@ -422,7 +422,7 @@ private:
         }
     }
 
-    void DrawAssignInterface() {
+    void DrawAssignInterface() const {
         // Play status at top of screen
         if (play) gfxIcon(118, 0, PLAY_ICON);
         else gfxIcon(118, 0, PAUSE_ICON);
@@ -471,7 +471,7 @@ private:
         }
     }
 
-    void DrawSongInterface() {
+    void DrawSongInterface() const {
         // Draw the memory indicator at the top
         int pct = (39600 - (total_steps * 100)) / 396;
         gfxPrint(104 + pad(100, pct), 1, pct);
@@ -559,7 +559,7 @@ private:
         }
     }
 
-    void DrawPlayInterface() {
+    void DrawPlayInterface() const {
         // The Play interface is different from the others; it's four rows, with one row
         // for each track
 
@@ -616,14 +616,14 @@ private:
     }
 
     //////// Help Splash Screens
-    void DrawLibraryHelp() {
+    void DrawLibraryHelp() const {
         gfxIcon(56, 15, UP_BTN_ICON);
         gfxIcon(66, 15, FAVORITE_ICON);
         gfxIcon(56, 25, DOWN_BTN_ICON);
         gfxPrint(66, 25, "Reset");
     }
 
-    void DrawAssignHelp() {
+    void DrawAssignHelp() const {
         gfxIcon(56, 15, UP_BTN_ICON);
         gfxIcon(66, 15, AUDITION_ICON);
         gfxPrint(76, 15, "Library");
@@ -632,14 +632,14 @@ private:
         gfxPrint(76, 25, "Song");
     }
 
-    void DrawSongHelp() {
+    void DrawSongHelp() const {
         gfxIcon(56, 15, UP_BTN_ICON);
         gfxPrint(66, 15, "Add Step");
         gfxIcon(56, 25, DOWN_BTN_ICON);
         gfxPrint(66, 25, "Del Step");
     }
 
-    void DrawPlayHelp() {
+    void DrawPlayHelp() const {
         gfxIcon(56, 15, UP_BTN_ICON);
         gfxPrint(66, 15, "Pause/Play");
         gfxIcon(56, 25, DOWN_BTN_ICON);
@@ -653,7 +653,7 @@ private:
      *  lines are drawn, because the first name on the list, as the selected object, is
      *  reversed
      */
-    void DrawSelectorBox(const char* object) {
+    void DrawSelectorBox(const char* object) const {
         gfxPrint(0, 15, object);
         gfxFrame(0, 23, 48, 40); // Selector window
         for (int line = 0; line < 3; line++) gfxLine(0, 32 + (10 * line),  47, 32 + (10 * line));

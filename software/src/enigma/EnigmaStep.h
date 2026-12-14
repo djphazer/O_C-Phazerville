@@ -37,11 +37,11 @@ public:
     }
 
     // Getters
-    uint8_t track() {return (tk >> 6) & 0x03;} // High two bits
-    uint8_t tm() {return (tk & 0x3f);} // Low six bits
-    uint8_t p() {return pr;}
-    uint8_t repeats() {return re;}
-    int8_t transpose() {return static_cast<int8_t>(tr - 48);}
+    const uint8_t track() const {return (tk >> 6) & 0x03;} // High two bits
+    const uint8_t tm() const {return (tk & 0x3f);} // Low six bits
+    const uint8_t p() const {return pr;}
+    const uint8_t repeats() const {return re;}
+    const int8_t transpose() const {return static_cast<int8_t>(tr - 48);}
 
     // Setters
     void set_track(uint8_t track_) {
@@ -69,7 +69,7 @@ public:
 
 private:
     // Randomly choose one of the favorite Turing Machines for initialization
-    uint8_t PickTM() {
+    uint8_t PickTM() const {
         uint8_t tm = 0; // Default of A-1
 
         // Number of favorites

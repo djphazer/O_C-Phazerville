@@ -117,7 +117,7 @@ public:
         return state;
     }
 
-    bool SourceValue(uint8_t s) {
+    const bool SourceValue(uint8_t s) const {
         bool v = 0;
         if (s == 0) v = source_value(source1);
         if (s == 1) v = source_value(source2);
@@ -127,7 +127,7 @@ public:
 
 
     /* How many cursor positions does this LogicGate use? */
-    uint8_t NumParam() {
+    uint8_t NumParam() const {
         uint8_t max;
         switch (type) {
             case LogicGateType::NONE:
@@ -170,7 +170,7 @@ public:
         }
     }
 
-    void PrintParamNameAt(uint8_t x, uint8_t y, uint8_t cursor) {
+    void PrintParamNameAt(uint8_t x, uint8_t y, uint8_t cursor) const {
         if (cursor < 4) { // Other cursors are handled in the left-hand pane
             gfxPos(x, y);
             if (cursor == 0)
@@ -195,7 +195,7 @@ public:
         }
     }
 
-    void PrintValueAt(uint8_t x, uint8_t y, uint8_t cursor) {
+    void PrintValueAt(uint8_t x, uint8_t y, uint8_t cursor) const {
         if (cursor < 4) {
             graphics.setPrintPos(x, y);
             if (cursor == 0) graphics.print(gate_name[type]);
@@ -205,21 +205,21 @@ public:
         }
     }
 
-    void DrawSmallAt(uint8_t x, uint8_t y, bool show_name) {
+    void DrawSmallAt(uint8_t x, uint8_t y, bool show_name) const {
         if (show_name) {
             gfxPrint(x, y, gate_name[type]);
         }
         graphics.drawBitmap8(x + 4, y + 10, 16, NN_LOGIC_ICON[type]);
     }
 
-    void DrawInputs(uint8_t n) {
+    void DrawInputs(uint8_t n) const {
         if (type > LogicGateType::NONE) draw_line_from(source1, n);
         if (type >= LogicGateType::AND) draw_line_from(source2, n);
         if (type == LogicGateType::TL_NEURON) draw_line_from(source3, n);
     }
 
 private:
-    bool source_value(uint16_t source) {
+    const bool source_value(uint16_t source) const {
         uint16_t v = source_state & (0x01 << source);
         return static_cast<bool>(v);
     }
@@ -257,7 +257,7 @@ private:
         return (v > threshold);
     }
 
-    void draw_line_from(uint8_t source, uint8_t n) {
+    void draw_line_from(uint8_t source, uint8_t n) const {
         uint8_t fx;
         uint8_t fy;
         uint8_t tx = ((n / 2) * 32) + 28;

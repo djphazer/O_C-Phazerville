@@ -35,7 +35,7 @@ class SemitoneQuantizer {
 public:
   static constexpr int32_t kHysteresis = 32;
 
-  SemitoneQuantizer() { }
+  constexpr SemitoneQuantizer() : last_pitch_(0) { }
   ~SemitoneQuantizer() { }
 
   void Init() {

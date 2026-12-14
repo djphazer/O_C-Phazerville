@@ -44,8 +44,14 @@
     PokePopup(ERROR_POPUP, msg); \
     return; \
   } do {} while(0)
+#define HS_ASSERT_FAIL(condition, msg, failval) \
+  if (!(condition)) { \
+    PokePopup(ERROR_POPUP, msg); \
+    return failval; \
+  } do {} while(0)
 #else
 #define HS_ASSERT(cond, msg)
+#define HS_ASSERT_FAIL(cond, msg, fail)
 #endif
 
 namespace HS {

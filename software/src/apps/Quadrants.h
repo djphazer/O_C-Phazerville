@@ -434,7 +434,7 @@ public:
         PhzConfig::getValue(FILTERMASK2_KEY, HS::hidden_applets[1]);
         uint64_t data = 0;
         if (PhzConfig::getValue(LAST_PRESET_KEY, data)) {
-          queued_preset = constrain(data, 0, QUAD_PRESET_COUNT - 1);
+          queued_preset = constrain(int(data), 0, QUAD_PRESET_COUNT - 1);
         }
 
         if (PhzConfig::getValue(MIDI_GLOBALS_KEY, data)) {

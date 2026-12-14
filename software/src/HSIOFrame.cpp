@@ -14,7 +14,7 @@ bool SystemExclusiveHandler::ListenForSysEx() {
 }
 bool SystemExclusiveHandler::ExtractSysExData(uint8_t* V, char target_id) {
   // Get the full sysex dump from the MIDI library
-  uint8_t* sysex = HS::frame.MIDIState.syxdata;
+  const uint8_t* sysex = HS::frame.MIDIState.syxdata;
 
   bool verify = (sysex[1] == 0x7d && sysex[2] == 0x62 && sysex[3] == target_id);
   if (verify) { // Does the received SysEx belong to this app?

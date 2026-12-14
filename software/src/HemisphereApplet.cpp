@@ -7,8 +7,8 @@ HS::IOFrame HS::frame;
 HS::ClockManager HS::clock_m;
 
 int HemisphereApplet::cursor_countdown[APPLET_CURSOR_COUNT];
-int16_t HemisphereApplet::cursor_start_x;
-int16_t HemisphereApplet::cursor_start_y;
+static int16_t cursor_start_x;
+static int16_t cursor_start_y;
 const char* HemisphereApplet::help[HELP_LABEL_COUNT];
 HS::EncoderEditor HemisphereApplet::enc_edit[APPLET_CURSOR_COUNT];
 
@@ -267,11 +267,11 @@ void HemisphereApplet::gfxPrint(int x_adv, int num) const { // Print number with
 }
 
 // -- cursor gfx
-void HemisphereApplet::gfxStartCursor(int x, int y) {
+void HemisphereApplet::gfxStartCursor(int x, int y) const {
     gfxPos(x, y);
     gfxStartCursor();
 }
-void HemisphereApplet::gfxStartCursor() {
+void HemisphereApplet::gfxStartCursor() const {
     cursor_start_x = gfxGetPrintPosX();
     cursor_start_y = gfxGetPrintPosY();
 }

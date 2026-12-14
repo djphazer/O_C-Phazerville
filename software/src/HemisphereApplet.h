@@ -92,8 +92,6 @@ static constexpr bool ALWAYS_SHOW_ICONS = false;
 class HemisphereApplet {
 public:
     static int cursor_countdown[APPLET_CURSOR_COUNT];
-    static int16_t cursor_start_x;
-    static int16_t cursor_start_y;
     static const char* help[HELP_LABEL_COUNT];
     static EncoderEditor enc_edit[APPLET_CURSOR_COUNT];
 
@@ -179,8 +177,8 @@ public:
     inline bool EditMode() const {
       return (enc_edit[hemisphere].isEditing);
     }
-    void SetLabel(const char *str) { enc_edit[hemisphere].label = str; }
-    void SetAux(bool aux) { enc_edit[hemisphere].aux_action = aux; }
+    void SetLabel(const char *str) const { enc_edit[hemisphere].label = str; }
+    void SetAux(bool aux) const { enc_edit[hemisphere].aux_action = aux; }
 
     template<typename T>
     void MoveCursor(T &cursor, int direction, int max) {
@@ -272,8 +270,8 @@ public:
     void gfxPrint(int x, int y, HS::QuantEngine &q_eng, bool overlay = true) const;
     void gfxPrint(int x_adv, int num) const; // Print number with character padding
 
-    void gfxStartCursor(int x, int y);
-    void gfxStartCursor();
+    void gfxStartCursor(int x, int y) const;
+    void gfxStartCursor() const;
     void gfxEndCursor(bool selected, bool spicy = false, const char *str = nullptr, const char *extra_str = nullptr) const;
     void gfxEndCursor(bool selected, const char *extra_str) const {
       gfxEndCursor(selected, false, nullptr, extra_str);
@@ -303,7 +301,7 @@ public:
     inline int gfxGetPrintPosY() const { return graphics.getPrintPosY(); }
 
     template<typename... Args>
-    void gfxPrintfn(int x, int y, int n, const char *format,  Args ...args) {
+    void gfxPrintfn(int x, int y, int n, const char *format,  Args ...args) const {
         graphics.setPrintPos(x + gfx_offset, y);
         graphics.printf(format, args...);
     }
@@ -445,11 +443,11 @@ protected:
       return HS::GetLatestNoteNumber(ch);
     }
     int Quantize(int ch, int cv, int root = 0, int transpose = 0) {
-      HS_ASSERT(ch >= 0 && ch <= 1, "channel out of range!");
+      HS_ASSERT_FAIL(ch >= 0 && ch <= 1, "channel out of range!", 0);
       return HS::Quantize(ch + io_offset, cv, root, transpose);
     }
     int QuantizerLookup(int ch, int note) {
-      HS_ASSERT(ch >= 0 && ch <= 1, "channel out of range!");
+      HS_ASSERT_FAIL(ch >= 0 && ch <= 1, "channel out of range!", 0);
       return HS::QuantizerLookup(ch + io_offset, note);
     }
     void QuantizerConfigure(int ch, int scale, uint16_t mask = 0xffff) {

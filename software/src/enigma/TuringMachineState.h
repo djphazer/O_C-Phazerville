@@ -39,7 +39,7 @@ public:
 
     void SetWriteMode(bool write_) {write = write_;}
 
-    byte GetTMIndex() {return ix;}
+    const byte GetTMIndex() const {return ix;}
 
     /*
      * Length here is from 1 - 16
@@ -88,13 +88,11 @@ public:
         reg = HS::user_turing_machines[ix].reg;
     }
 
-    uint16_t GetRegister() {return reg;}
+    const uint16_t GetRegister() const {return reg;}
+    const byte GetLength() const {return len;}
+    const bool IsFavorite() const {return fav;}
 
-    byte GetLength() {return len;}
-
-    bool IsFavorite() {return fav;}
-
-    void DrawAt(byte x, byte y) {
+    void DrawAt(byte x, byte y) const {
         // Adjust height if the display needs to go lower
         byte height = 19;
         if (y > 40) height -= (y - 40);
@@ -108,7 +106,7 @@ public:
         }
     }
 
-    void DrawSmallAt(byte x, byte y) {
+    void DrawSmallAt(byte x, byte y) const {
         for (byte b = 0; b < 16; b++)
             if ((reg >> b) & 0x01) graphics.setPixel(16 - b + x, y);
     }

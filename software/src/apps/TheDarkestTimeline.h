@@ -308,14 +308,14 @@ public:
         }
     }
 
-    uint8_t length() {return dt_settings.get_value(DT_LENGTH);}
-    int8_t index() {return dt_settings.get_value(DT_INDEX);}
-    uint8_t scale() {return dt_settings.get_value(DT_SCALE);}
-    uint8_t root() {return dt_settings.get_value(DT_ROOT);}
-    uint8_t midi_channel() {return dt_settings.get_value(DT_MIDI_CHANNEL);}
-    uint8_t midi_channel_alt() {return dt_settings.get_value(DT_MIDI_CHANNEL_ALT);}
-    uint8_t midi_channel_in() {return dt_settings.get_value(DT_MIDI_CHANNEL_IN);}
-    uint8_t gate_time() {return dt_settings.get_value(DT_GATE_TIME);}
+    const uint8_t length() const {return dt_settings.get_value(DT_LENGTH);}
+    const int8_t index() const {return dt_settings.get_value(DT_INDEX);}
+    const uint8_t scale() const {return dt_settings.get_value(DT_SCALE);}
+    const uint8_t root() const {return dt_settings.get_value(DT_ROOT);}
+    const uint8_t midi_channel() const {return dt_settings.get_value(DT_MIDI_CHANNEL);}
+    const uint8_t midi_channel_alt() const {return dt_settings.get_value(DT_MIDI_CHANNEL_ALT);}
+    const uint8_t midi_channel_in() const {return dt_settings.get_value(DT_MIDI_CHANNEL_IN);}
+    const uint8_t gate_time() const {return dt_settings.get_value(DT_GATE_TIME);}
 
     /////////////////////////////////////////////////////////////////
     // Control handlers
@@ -396,7 +396,7 @@ private:
     uint32_t last_clock[2];
     uint32_t last_length[2];
 
-    void DrawInterface() {
+    void DrawInterface() const {
         gfxPrint(116 + (length() < 10 ? 6 : 0), 2, length());
 
         // Show record source icon
@@ -408,7 +408,7 @@ private:
         } else DrawSetupScreen();
     }
 
-    void DrawTimeline(bool timeline) {
+    void DrawTimeline(bool timeline) const {
         int y_offset = 15 + (timeline * 24);
         for (int pos = 0; pos < length(); pos++)
         {
@@ -419,7 +419,7 @@ private:
         }
     }
 
-    void DrawColumn(int pos, int y_offset, int cv, bool is_recording, bool is_index) {
+    void DrawColumn(int pos, int y_offset, int cv, bool is_recording, bool is_index) const {
         uint8_t height = Proportion(cv, HSAPPLICATION_5V, 22);
         uint8_t width = (128 / length()) / 2;
         uint8_t x_pos = (128 / length()) * pos;
@@ -451,7 +451,7 @@ private:
         }
     }
 
-    void DrawSetupScreen() {
+    void DrawSetupScreen() const {
         gfxPrint(1, 15, "Scale   : ");
         gfxPrint(OC::scale_names_short[scale()]);
         gfxPrint(102, 15, OC::Strings::note_names_unpadded[root()]);
@@ -485,7 +485,7 @@ private:
      * pattern to length steps. Then the index is added. Then the % DT_TIMELINE_SIZE constrains
      * the pattern to the entire indexed pattern.
      */
-    int data_index_at_position(int position) {
+    const int data_index_at_position(int position) const {
         int idx = (((position + cursor) % length()) + index()) % 32;
         return idx;
     }
@@ -505,7 +505,7 @@ private:
         return index();
     }
 
-    uint16_t get_data_at(int step, bool timeline) {
+    const uint16_t get_data_at(int step, bool timeline) const {
         if (timeline) step += 32;
         uint16_t note = 0;
         if (step >= 0 && step <= 64) {
@@ -530,7 +530,7 @@ private:
 void TheDarkestTimeline::Init() { BaseStart(); }
 
 void TheDarkestTimeline::Process(OC::IOFrame *ioframe) {
-  return BaseController(ioframe);
+  BaseController(ioframe);
 }
 
 void TheDarkestTimeline::GetIOConfig(OC::IOConfig &ioconfig) const {
