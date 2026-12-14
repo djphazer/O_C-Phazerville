@@ -1025,6 +1025,8 @@ public:
         voice_mode_idx = (uint8_t)constrain((int)voice_mode_idx, 0, 3);
         midi_channel = (uint8_t)constrain((int)midi_channel, 0, 17);
         pitch = constrain(pitch, MIN_PITCH, MAX_PITCH);
+
+        update_gain();
     }
 
 private:
