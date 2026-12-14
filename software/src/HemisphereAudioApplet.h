@@ -58,12 +58,12 @@ public:
   virtual void mainloop() {}
 
   virtual void OnDataReceive(uint64_t data) {
-    Serial.println(
+    SERIAL_PRINTLN(
       "Warning: default OnDataReceive() called; either override this or OnDataReceive(const std::<array<uint64_t, CONFIG_SIZE>& data)"
     );
   }
   virtual uint64_t OnDataRequest() {
-    Serial.println(
+    SERIAL_PRINTLN(
       "Warning: default OnDataRequest() called; either override this or OnDataRequest(std::<array<uint64_t, CONFIG_SIZE>& data)"
     );
     return 0;

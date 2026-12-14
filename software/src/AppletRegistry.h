@@ -103,13 +103,13 @@ struct Registry {
             return nullptr;
         }
         if (!instances[slot][idx]) {
-            Serial.printf("Free RAM: %d\n", OC::CORE::FreeRam());
-            Serial.printf("AppletRegistry: new - ID: %u Index: %d Slot: %u\n", id, idx, slot);
+            SERIAL_PRINTLN("Free RAM: %d\n", OC::CORE::FreeRam());
+            SERIAL_PRINTLN("AppletRegistry: new - ID: %u Index: %d Slot: %u\n", id, idx, slot);
             instances[slot][idx] = factories[idx]();
             if (instances[slot][idx]) {
-                Serial.println(instances[slot][idx]->applet_name());
+                SERIAL_PRINTLN(instances[slot][idx]->applet_name());
             } else {
-                Serial.println("AppletRegistry: allocation failed!");
+                SERIAL_PRINTLN("AppletRegistry: allocation failed!");
             }
         }
         return instances[slot][idx];

@@ -40,6 +40,7 @@
 #include "output_i2s2_F32.h"
 #include "basic_DSPutils.h"
 #include <arm_math.h>
+#include "util/util_misc.h"
 
 // DMAMEM __attribute__((aligned(32)))
 static uint64_t i2s2_rx_buffer[AUDIO_BLOCK_SAMPLES] __attribute__((aligned(32))); // good for 16-bit audio samples coming in from teh AIC.  32-bit transfers will need this to be bigger.
@@ -151,7 +152,7 @@ void AudioInputI2S2_F32::update_1chan(int chan, audio_block_f32_t *&out_f32)
 // --------------------------------------------------------------------------------
 void AudioInputI2S2_F32::update(void)
 {
-	static bool flag_beenSuccessfullOnce = false;
+	// static bool flag_beenSuccessfullOnce = false;
 	audio_block_f32_t *new_left = NULL, *new_right = NULL, *out_left = NULL, *out_right = NULL;
 
 	new_left = AudioStream_F32::allocate_f32();
@@ -164,10 +165,10 @@ void AudioInputI2S2_F32::update(void)
 		new_left = NULL;
 		new_right = NULL;
 		flag_out_of_memory = 1;
-		if (flag_beenSuccessfullOnce)
-			Serial.println("Input_I2S_F32: update(): WARNING!!! Out of Memory.");
+		// if (flag_beenSuccessfullOnce)
+		// 	SERIAL_PRINTLN("Input_I2S_F32: update(): WARNING!!! Out of Memory.");
 	}
-	else {flag_beenSuccessfullOnce = true; }
+	// else {flag_beenSuccessfullOnce = true; }
 
 	__disable_irq();
 	if (block_offset >= audio_block_samples)

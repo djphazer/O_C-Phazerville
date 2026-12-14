@@ -47,7 +47,7 @@ public:
 
     // -- SD card WAV players
     if (!SDcard_Ready) {
-      Serial.println("Unable to access the SD card");
+      SERIAL_PRINTLN("Unable to access the SD card");
     }
     else {
       wavplayer.enableInterpolation(true);
