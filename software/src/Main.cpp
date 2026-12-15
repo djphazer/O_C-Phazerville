@@ -911,6 +911,7 @@ FLASHMEM void ProcessBusMIDI() {
         f.MIDIState.ProcessMIDIMsg(msg);
       }
       SendMIDIThru(msg, mMaskBus);
+      OC::app_switcher.current_app()->HandleMIDIMessage(msg);
       if (type >= 0xF8) break;
     }
   }
