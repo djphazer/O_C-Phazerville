@@ -55,7 +55,7 @@ Newer ORN8 hardware (T41) hosts the same set of Applets, four at a time, inside 
 * [ASR](ASR) - Analog Shift Register
 * [AttenOff](AttenOff) - Attenu-vert, Offset, and Mix inputs (now with +/-200% range, mix control)
 * [Binary Counter](Binary-Counter) - 1 bit per input, output as voltage
-* [BeatCount](BeatCount) - bar : beat : quarter counter with phrase boxes, beat clock and downbeat outputs (Padbangers)
+* [BeatCount](BeatCount) - bar : beat : quarter counter with phrase boxes, beat clock and bar trigger outputs (Padbangers)
 * [BitBeat](BitBeat) - ByteBeats algorithms from Viznutcracker, in an applet
 * [BootsNCat](BootsNCat) - Noisy percussion
 * [Brancher](Brancher) - Bernoulli gate
