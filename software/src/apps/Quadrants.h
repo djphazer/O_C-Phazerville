@@ -747,6 +747,8 @@ public:
       graphics.setScreen(2);
       if (preset_cursor) {
         DrawPresetSelector();
+      } else if (config_page > LOADSAVE_POPUP) {
+        DrawConfig();
       } else if (view_state == APPLET_FULLSCREEN) {
         DrawFullScreen();
       } else if (view_state == APPLET_CONFIG) {
