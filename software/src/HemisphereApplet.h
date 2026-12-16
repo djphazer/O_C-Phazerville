@@ -104,6 +104,7 @@ public:
     virtual void Reset() { };
     virtual void Controller() = 0;
     virtual void View() = 0;
+    void View() const { const_cast<HemisphereApplet*>(this)->View(); }
     virtual uint64_t OnDataRequest() = 0;
     virtual void OnDataReceive(uint64_t data) = 0;
     virtual void OnButtonPress() { CursorToggle(); };
@@ -113,6 +114,7 @@ public:
       View();
       graphics.drawBitmap8(96 - (hemisphere & 1)*64, 28, 8, (hemisphere & 1) ? RIGHT_ICON : LEFT_ICON);
     }
+    void DrawFullScreen() const { const_cast<HemisphereApplet*>(this)->DrawFullScreen(); }
     virtual void AuxButton() { CancelEdit(); }
     virtual void OnMIDINote(uint8_t channel, uint8_t note, uint8_t velocity) { }
     virtual void OnMIDIMessage(const MIDIMessage &msg) {
@@ -407,6 +409,7 @@ protected:
 
     HEM_SIDE hemisphere; // Which hemisphere (0, 1, ...) this applet uses
     virtual void SetHelp() = 0;
+    void SetHelp() const { const_cast<HemisphereApplet*>(this)->SetHelp(); }
 
     /* Forces applet's Start() method to run the next time the applet is selected. This
      * allows an applet to start up the same way every time, regardless of previous state.
