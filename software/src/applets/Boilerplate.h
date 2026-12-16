@@ -48,7 +48,10 @@ class MyApplet : public HemisphereApplet {
 
   /* Pressing the select button after highlighting a parameter for editing
    * can invoke a secondary action here. By default, it just cancels editing. */
-  // void AuxButton() final { }
+  // void AuxButton() final {
+  //   if (PARAM2 == cursor) param2 = random(256);
+  //   CancelEdit();
+  // }
 
   /* All applets can draw an alternate view with a full 128x64 canvas. */
   /* Declare it here and write the body later in the file. */
@@ -60,10 +63,11 @@ private:
   int8_t param1;
   int8_t param2;
 
-  void DrawInterface() {
+  void DrawInterface() const {
     int y = 14;
     gfxPrint(1, y, "p1: ");
     gfxPrint(param1);
+    /* Use gfxCursor for regular parameters, include help text label for title bar */
     if (PARAM1 == cursor) gfxCursor(25, y + 9, 13, "Param1");
 
     y += 11;
@@ -72,7 +76,8 @@ private:
     y += 3;
     gfxPrint(1, y, "p2: ");
     gfxPrint(param2);
-    if (PARAM2 == cursor) gfxCursor(25, y + 9, 13, "Param2");
+    /* Use gfxSpicyCursor to indicate an AuxButton action */
+    if (PARAM2 == cursor) gfxSpicyCursor(25, y + 9, 13, "Param2");
 
     y += 11;
     gfxIcon(32, y, ZAP_ICON);
@@ -93,9 +98,9 @@ FLASHMEM void MyApplet::Start() {
   param2 = -3;
 }
 
-// The Controller is called from the core ISR timer function,
-// every 60 microseconds (16.6kHz). It shouldn't take too long, but most of the
-// important, time-critical calculations are done here.
+// The Controller processes I/O every 60 microseconds (16.6kHz).
+// It's no longer executed from the ISR, so FLASHMEM is ok, but it should still be fast.
+// Most of the important, time-critical calculations are done here.
 void MyApplet::Controller() {
   /*
    * basic example of checking for rising-edge triggers with Clock(ch),
@@ -112,7 +117,9 @@ void MyApplet::Controller() {
 }
 
 // The graphics functions are called from the lower priority main loop()
-// View() is the normal half-screen viewport, 64x64 pixels
+// View() is the normal half-screen viewport, 64x64 pixels.
+// The header is drawn automatically, and is typically 11px at the top.
+// Valid x and y coordinates are 0-63. Printed text chars are 6x8. Icons are 8x8.
 FLASHMEM void MyApplet::View() {
   DrawInterface();
 }
@@ -130,7 +137,7 @@ FLASHMEM void MyApplet::DrawFullScreen() {
 */
 
 // UI events (buttons/encoders) are also dispatched from the loop()
-// This may be interrupted by the Controller, so avoid assigning invalid values
+// This may be interrupted by the ISR, so avoid assigning invalid values
 // to shared variables temporarily.
 FLASHMEM void MyApplet::OnEncoderMove(int direction) {
   if (!EditMode()) {
@@ -184,10 +191,10 @@ void MyApplet::SetHelp() {
   //                    "-------" <-- Label size guide
   help[HELP_DIGITAL1] = "Clk Ch1";
   help[HELP_DIGITAL2] = "Clk Ch2";
-  help[HELP_CV1] = "CV In1";
-  help[HELP_CV2] = "CV In2";
-  help[HELP_OUT1] = "Pitch1";
-  help[HELP_OUT2] = "Pitch2";
+  help[HELP_CV1]      = "CV In1";
+  help[HELP_CV2]      = "CV In2";
+  help[HELP_OUT1]     = "Pitch1";
+  help[HELP_OUT2]     = "Pitch2";
   help[HELP_EXTRA1] = "I have just enough";
   help[HELP_EXTRA2] = "space to say hello!";
   //                  "---------------------" <-- Extra text size guide
