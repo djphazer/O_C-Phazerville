@@ -407,10 +407,10 @@ private:
         gfxDottedLine(0, 21, 127, 21);
         gfxLine(0, 22, 127, 22);
       } else if (cursor < OUTSKIP1) {
-        graphics.clearRect(0, 0, 128, 34);
+        graphics.clearRect(0, 0, 128, 33);
 
-        gfxDottedLine(0, 31, 127, 31);
-        gfxLine(0, 32, 127, 32);
+        gfxDottedLine(0, 30, 127, 30);
+        gfxLine(0, 31, 127, 31);
       } else {
         // lower section
         graphics.clearRect(0, 51, 128, 13);
@@ -500,7 +500,7 @@ private:
             // Manual trigger buttons
             gfxIcon(4 + x, y + 9, (button_ticker && ch == cursor-BOOP1)?BTN_ON_ICON:BTN_OFF_ICON);
             // Input trigger skipping
-            gfxPrint(1 + x + pad(100, HS::frame.clockinskip[ch]), y + 18, HS::frame.clockinskip[ch]);
+            gfxPrint(1 + x + pad(100, HS::frame.clockinskip[ch]), y + 19, HS::frame.clockinskip[ch]);
             gfxPrint("%");
         }
       } else {
@@ -524,7 +524,7 @@ private:
             gfxCursor(52, 9, 13);
             break;
         case EXT_PPQN:
-            gfxCursor(109,9, 13);
+            gfxCursor(100,9, 13);
             break;
 
         case MULT1:
@@ -544,7 +544,7 @@ private:
         case INSKIP2:
         case INSKIP3:
         case INSKIP4:
-            gfxCursor(1 + 32*(cursor-INSKIP1), 29, 19);
+            gfxCursor(1 + 32*(cursor-INSKIP1), 28, 19);
             break;
 
         case BOOP1:
