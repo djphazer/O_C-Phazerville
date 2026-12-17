@@ -104,7 +104,7 @@ public:
             V[ix++] = gr; // Add the group number, for future decoding
             for (int s = 0; s < 16; s++)
             {
-                int seg_ix = (gr * 4) + s; // Segment index
+                int seg_ix = (gr * 16) + s; // Segment index
                 V[ix++] = HS::user_waveforms[seg_ix].level;
                 V[ix++] = HS::user_waveforms[seg_ix].time;
             }
@@ -123,7 +123,7 @@ public:
             int gr = V[ix++];
             for (int s = 0; s < 16; s++)
             {
-                int seg_ix = (gr * 4) + s;
+                int seg_ix = (gr * 16) + s;
                 HS::user_waveforms[seg_ix].level = V[ix++];
                 HS::user_waveforms[seg_ix].time = V[ix++];
             }
