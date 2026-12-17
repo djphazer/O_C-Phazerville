@@ -309,16 +309,12 @@ public:
         CursorToggle();
         RestoreStageLength();
       }
-
-      SetLabel(cursor_label());
-      SetAux(StageAuxAvailable());
     }
 
     void AuxButton() override {
       if (!StageAuxAvailable()) {
         CancelEdit();
         RestoreStageLength();
-        SetAux(false);
         return;
       }
 
@@ -331,8 +327,6 @@ public:
           ? info.shape_cursor : info.cursor;
 
       ResetCursor();
-      SetLabel(cursor_label());
-      SetAux(true);
     }
 
     uint64_t OnDataRequest();
@@ -473,8 +467,6 @@ private:
     }
 
     bool StageAuxAvailable() const {
-      if (!EditMode()) return false;
-
       const EnvType type =
           static_cast<EnvType>(channels[selected_channel].type);
       const int stage = cursor_stage_index(cursor, type);
@@ -853,13 +845,10 @@ void FLASHMEM Piquet::Controller() {
 
 
 void FLASHMEM Piquet::View() {
-      RestoreStageLength();
-      if (EditMode() || cursor < CURSOR_DELAY_MODE) SetLabel(cursor_label());
-      else SetLabel("");
-      DrawIndicators();
-      DrawEnvelope(selected_channel, 0, false);
-      DrawParamRow();
-      SetAux(StageAuxAvailable());
+  RestoreStageLength();
+  DrawIndicators();
+  DrawEnvelope(selected_channel, 0, false);
+  DrawParamRow();
 }
 
 // Draw both envelopes side by side, with the selected channel's controls
@@ -886,7 +875,6 @@ void FLASHMEM Piquet::DrawFullScreen() {
   const int channel_x = selected_channel * 64 + x_offset;
 
   DrawParamRow(channel_x);
-  SetAux(StageAuxAvailable());
 }
 
 void FLASHMEM Piquet::OnEncoderMove(int direction) {
@@ -1008,7 +996,7 @@ void FLASHMEM Piquet::DrawParamRow(int x_offset) {
 
         gfxStartCursor(value_x, PARAM_Y);
         gfxPrint(value);
-        gfxEndCursor(EditMode(), false, nullptr, cursor_label());
+        gfxEndCursor(true, false, nullptr, cursor_label());
         return;
       }
 
@@ -1098,7 +1086,7 @@ void FLASHMEM Piquet::DrawParamRow(int x_offset) {
           gfxPrint(value);
         }
 
-        gfxEndCursor(EditMode(), false, nullptr,
+        gfxEndCursor(true, StageAuxAvailable(), nullptr,
                      cursor_display_label());
         return;
       }
@@ -1121,7 +1109,7 @@ void FLASHMEM Piquet::DrawParamRow(int x_offset) {
           gfxPrint((duration % 1000) / 100);
           gfxPrint("s");
         }
-        gfxEndCursor(EditMode(), false, nullptr, cursor_label());
+        gfxEndCursor(true, StageAuxAvailable(), nullptr, cursor_label());
       }
 }
 
