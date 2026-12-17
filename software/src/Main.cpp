@@ -628,8 +628,7 @@ void SerialHandler() {
           unlocked = false;
           continue;
         case FOURCCS("hey."):
-          Serial.println(OC::Strings::greetings[random(4)]);
-          //Serial.println("Hello, person. Welcome to this place.");
+          Serial.println(OC::Strings::greetings[random(OC::Strings::num_greetings)]);
           continue;
         case FOURCCS("F*ck"):
           Serial.println("!! ERASING ALL FILES on LittleFS !!");

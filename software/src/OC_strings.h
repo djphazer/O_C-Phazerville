@@ -17,6 +17,7 @@ namespace OC {
     extern const char * const BUILD_TAG;
 
     extern const char * const greetings[];
+    extern const uint8_t num_greetings;
     extern const char * const err_msg[];
     extern const char * const seq_playmodes[];
     extern const char * const channel_trigger_sources[];
@@ -62,8 +63,7 @@ namespace OC {
     extern const uint8_t digsum_of_n_base5[kIntSeqLen];
     extern const uint8_t count_down_by_2[kIntSeqLen];
     extern const uint8_t interspersion_of_A163253[kIntSeqLen];
-
- };
+  };
 
   // Not a string, but needs to be closer to trigger_delay_times
   extern const uint8_t trigger_delay_ticks[];
