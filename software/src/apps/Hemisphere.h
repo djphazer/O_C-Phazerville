@@ -1343,7 +1343,7 @@ private:
     }
     const char* GetAppletName(int id, size_t h) const {
       uint64_t data = 0;
-      PhzConfig::getValue(id << 11 | APPLET_METADATA_KEY, data);
+      PhzConfig::getValue(id << 9 | APPLET_METADATA_KEY, data);
       int idx = HS::get_applet_index_by_id( Unpack(data, PackLocation{h*8, 8}) );
       return HS::get_applet_name(idx);
     }
