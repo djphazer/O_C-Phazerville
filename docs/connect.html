@@ -20,6 +20,7 @@
   #status { color:#888; margin-left:auto; font-size:13px; }
   #tag { padding:2px 8px; border:1px solid #444; border-radius:10px; font-size:12px; color:#aaa; }
   .sep { width:1px; align-self:stretch; background:#282830; margin:0 2px; }
+  #version { color:#666; font-size:12px; text-align:center; margin:10px; }
 
   [hidden] { display:none !important; }   /* hidden must beat display:flex/grid */
 
@@ -39,7 +40,7 @@
 
   #console { overflow:scroll; scrollbar-width:thin; max-height:1000px; max-width:1000px;
              gap:18px; padding:12px; background:#0c0c0e; border:1px solid #222; }
-  #consoleview { white-space:pre; display:block;
+  #consoleview, #version { white-space:pre; display:block;
                  align-items:center; justify-content:center; }
 
   #control, #presets { display:flex; flex-wrap:wrap; gap:18px; align-items:center; justify-content:center;
@@ -51,6 +52,7 @@
   /* for native F11 fullscreen */
   @media (display-mode: fullscreen) {
     #bar { display: none; }
+    #version { display: none; }
     .cell { border:none; background:transparent; padding:4px; }
     .grid { gap:8px; }
     .grid-col { gap:0px; padding:0px; }
@@ -170,6 +172,10 @@
     <div id="console">
       <div id="consoleview"></div>
     </div>
+  </div>
+
+  <div>
+    <span id="version"></span>
   </div>
 
 <script>
@@ -466,13 +472,16 @@ async function connect(){
   writer = port.writable.getWriter();
   reader = port.readable.getReader();
   running = true;
-  await writer.write(enc.encode("Pew!")); // unlock phrase
+  await writer.write(enc.encode("Pew!V")); // unlock phrase
 
   uiConnected();
   setStatus("Connected.");
 
   pumpPromise = pump();
   pumpPromise.catch(()=>{ if (running) recover(); });
+  await sleep(100);
+  $("version").textContent = "";
+  while (inbox.length) { $("version").textContent += inbox.shift() + '\n'; }
   loopPromise = loop();
 }
 async function shutdown(){
@@ -525,7 +534,7 @@ async function _recover(){
       await port.open(OPEN_OPTS);
       writer = port.writable.getWriter();
       reader = port.readable.getReader();
-      await writer.write(enc.encode("Pew!")); // unlock phrase
+      await writer.write(enc.encode("Pew!V")); // unlock phrase
 
       setStatus("Reconnected.");
       pumpPromise = pump();

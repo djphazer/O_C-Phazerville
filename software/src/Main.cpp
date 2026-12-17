@@ -685,6 +685,15 @@ void SerialHandler() {
       // XXX: take care to avoid overlap with longer commands...
       // if it overlaps, just make it a 2 or 4-char cmd instead
       switch (c) {
+        case 'V': // Version
+#if defined(ARDUINO_TEENSY41)
+          Serial.println(OC::Strings::NAMES_VENDOR[OC::GetIDIndex()]);
+#else
+          Serial.println(OC::Strings::NAME);
+#endif
+          Serial.println(OC::Strings::RELEASE_NAME);
+          Serial.printf("%s %s\n", OC::Strings::VERSION, OC::Strings::BUILD_TAG);
+          break;
         case 'z':
           Serial.println("-=[ PEW PEW NERDS! ]=-");
           Serial.println("Secret Menu Options:");
