@@ -1,6 +1,6 @@
 title: Phazerville Suite
 description: An open-source firmware project for Teensy-based Eurorack hardware.
-remote_theme: just-the-docs/just-the-docs@v0.10.1
+remote_theme: just-the-docs/just-the-docs@v0.12.0
 color_scheme: dark
 permalink: "/:name"
 ga_tracking: "G-L37BVS8SCE"
@@ -20,11 +20,11 @@ defaults:
 aux_links:
   "Downloads":
     - "https://github.com/djphazer/O_C-Phazerville/releases"
-  "Screen Capture":
-    - "https://github.com/PaulStoffregen/Phazerville-Screen-Capture/releases"
+  "Web Connect":
+    - "https://firmware.phazerville.com/connect"
 nav_external_links:
   - title: Custom Firmware Builds
-    url: https://github.com/djphazer/O_C-Phazerville/discussions/38
+    url: https://github.com/djphazer/O_C-Phazerville/discussions/256
     opens_in_new_tab: true
 
 collections:
