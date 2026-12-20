@@ -214,6 +214,7 @@ public:
   }
 
   FLASHMEM void SwapMonoStereo(int c) {
+    AudioNoInterrupts();
     if (IsStereo(c)) {
       get_selected_stereo_applet(c).SetChannels(STEREO);
       get_selected_stereo_applet(c).BaseStart(HEM_SIDE(LEFT_HEMISPHERE + AUDIO_SLOT_L));
@@ -233,6 +234,7 @@ public:
         if (c > 0) ConnectSlotToNext(side, c - 1);
       }
     }
+    AudioInterrupts();
   }
 
   void Copy(HEM_SIDE side) {
@@ -316,6 +318,7 @@ public:
   void ChangeStereoApplet(HEM_SIDE side, size_t slot, int ix) {
     int& sel = selected_stereo_applets[slot];
     if (ix == sel) return;
+    AudioNoInterrupts();
     get_selected_stereo_applet(slot).Disconnect();
     get_selected_stereo_applet(slot).Unload();
     sel = ix;
@@ -326,11 +329,13 @@ public:
     if (slot > 0) {
       ForEachSide(side) ConnectSlotToNext(side, slot - 1);
     }
+    AudioInterrupts();
   }
 
   void ChangeMonoApplet(HEM_SIDE side, size_t slot, int ix) {
     int& sel = selected_mono_applets[side][slot];
     if (ix == sel) return;
+    AudioNoInterrupts();
     get_selected_mono_applet(side, slot).Disconnect();
     get_selected_mono_applet(side, slot).Unload();
     sel = ix;
@@ -339,6 +344,7 @@ public:
     app.BaseStart(HEM_SIDE(side + AUDIO_SLOT_L));
     ConnectMonoToNext(side, slot);
     if (slot > 0) ConnectSlotToNext(side, slot - 1);
+    AudioInterrupts();
   }
 
   FLASHMEM void ForwardEncoderMove(HEM_SIDE side, size_t slot, int dir) {

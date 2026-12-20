@@ -68,7 +68,10 @@ public:
   void Unload() {
     for (int ch = 0; ch < Channels(); ++ch) {
       for (int b = 0; b < BANDZ; ++b) {
-        ReleaseCompF32(complimit[ch][b]);
+        if (complimit[ch][b]) {
+          ReleaseCompF32(complimit[ch][b]);
+          complimit[ch][b] = nullptr;
+        }
       }
     }
     alloc_ok = false;

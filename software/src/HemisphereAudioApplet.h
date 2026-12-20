@@ -85,19 +85,16 @@ public:
 
   // call this from Start() to connect objects together
   void PatchCable(AudioStream &source, uint8_t s_ch, AudioStream &dest, uint8_t d_ch) {
-    if (!cables) cables = new AudioConnection[MAX_CABLES];
-
-    // TODO: we need a static_assert, if possible... or use a vector instead
-    if (cable_count >= MAX_CABLES) {
+    if (!cables) cables = OC::CORE::Allocate<AudioConnection>(MAX_CABLES);
+    if (!cables || cable_count >= MAX_CABLES) {
       HS::PokePopup(HS::MESSAGE_POPUP, "AUDIO MAXED!!");
       return;
     }
-
     cables[cable_count++].connect(source, s_ch, dest, d_ch);
   }
   void PatchCableF32(AudioStream_F32& source, uint8_t s_ch, AudioStream_F32& dest, uint8_t d_ch) {
-    if (!cables_f32) cables_f32 = new AudioConnection_F32[MAX_CABLES];
-    if (cable_f32_count >= MAX_CABLES) {
+    if (!cables_f32) cables_f32 = OC::CORE::Allocate<AudioConnection_F32>(MAX_CABLES);
+    if (!cables_f32 || cable_f32_count >= MAX_CABLES) {
       HS::PokePopup(HS::MESSAGE_POPUP, "AUDIO MAXED!!");
       return;
     }
