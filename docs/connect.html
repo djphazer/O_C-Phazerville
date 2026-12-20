@@ -472,7 +472,7 @@ async function connect(){
   writer = port.writable.getWriter();
   reader = port.readable.getReader();
   running = true;
-  await writer.write(enc.encode("Pew!V")); // unlock phrase
+  await writer.write(enc.encode("Pew!V")); // unlock phrase + version info request
 
   uiConnected();
   setStatus("Connected.");
@@ -481,7 +481,11 @@ async function connect(){
   pumpPromise.catch(()=>{ if (running) recover(); });
   await sleep(100);
   $("version").textContent = "";
-  while (inbox.length) { $("version").textContent += inbox.shift() + '\n'; }
+  while (inbox.length) {
+    const line = inbox.shift();
+    if (line == "Pew!") continue;
+    if (line.length < 500) $("version").textContent += line + '\n';
+  }
   loopPromise = loop();
 }
 async function shutdown(){
