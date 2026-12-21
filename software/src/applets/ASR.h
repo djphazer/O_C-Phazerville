@@ -42,7 +42,8 @@ public:
     }
 
     void Controller() {
-        bool secondary = buffer_m.IsLinked() && hemisphere == RIGHT_HEMISPHERE;
+        const bool linked = buffer_m.IsLinked();
+        const bool secondary = linked && hemisphere == RIGHT_HEMISPHERE;
 
         if (Clock(0) && !secondary) {
             StartADCLag();
@@ -61,7 +62,9 @@ public:
         index_mod = Proportion(DetentedIn(1), HEMISPHERE_MAX_INPUT_CV, 32);
         ForEachChannel(ch)
         {
-            int cv = buffer_m.ReadValue(ch + secondary*2, index_mod);
+            // In standalone mode, Output A always reads the newest sample.
+            const int tap_mod = (!linked && ch == 0) ? 0 : index_mod;
+            int cv = buffer_m.ReadValue(ch + secondary*2, tap_mod);
             int quantized = Quantize(ch, cv, 0, 0);
             Out(ch, quantized);
         }
