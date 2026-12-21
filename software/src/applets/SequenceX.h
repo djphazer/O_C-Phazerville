@@ -47,6 +47,7 @@ public:
 
     void Reset() {
         step = 0;
+        if (step_is_muted(step)) Advance(step);
         reset = true;
     }
 
@@ -73,10 +74,11 @@ public:
         }
         if (Clock(0)) {  // clock
 
-            if (!reset) Advance(step);
+            const int previous_step = step;
+            if (!reset || step_is_muted(step)) Advance(step);
+            // Send BOC on reset or wraparound to an active step
+            if ((reset || step <= previous_step) && !step_is_muted(step)) ClockOut(1);
             reset = false;
-            // send trigger on first step
-            if (step == 0) ClockOut(1);
         }
 
         for (int i = 0; i < SEQX_STEPS; ++i) {
@@ -182,7 +184,7 @@ protected:
         help[HELP_CV1]      = "Transp";
         help[HELP_CV2]      = "Rndmize";
         help[HELP_OUT1]     = "CV";
-        help[HELP_OUT2]     = "Step 1";
+        help[HELP_OUT2]     = "BOC";
         help[HELP_EXTRA1]   = "";
         help[HELP_EXTRA2]   = "AuxButton: Mute step";
        //                     "---------------------" <-- Extra text size guide
@@ -212,6 +214,7 @@ private:
         gfxDottedLine(0, zero_pos, 63, zero_pos, 3);
 
         if (cursor < SEQX_STEPS) SetLabel("StepVal");
+        SetAux(cursor < SEQX_STEPS);
 
         // Sliders
         for (int s = 0; s < SEQX_STEPS; s++) {
