@@ -75,14 +75,13 @@ public:
     if (gain < 0.0f) gain = 0.0f;
 
     FileLevel(gain);
+    const float rate = constrain(0.01f * playrate + playrate_cv.InF(0.0f), -2.0f, 2.0f);
     if (tempo_sync)
-      FileMatchTempo();
+      FileMatchTempo(rate);
     else
-      FileRate(0.01f * playrate + playrate_cv.InF(0.0f));
+      FileRate(rate);
 
     start_beat_mod = constrain(start_beat + start_beat_cv.SemitoneIn(), 0, 999);
-    if (wavplayer_ready)
-      wavplayer.setBeatStart(start_beat_mod);
 
     if (HS::clock_m.EndOfBeat() && FileIsPlaying()) {
       if (loop_length && loop_on) {
@@ -113,11 +112,24 @@ public:
 
   void mainloop() {
     if (SDcard_Ready) {
+        if (stop_requested) {
+          stop_requested = false;
+          wavplayer_playtrig = false;
+          retrig = false;
+          syncloopstart = false;
+          sync_trig = false;
+          loop_on = false;
+          wavplayer.setBeatStart(start_beat_mod);
+          wavplayer.stop();
+        }
+
         if (wavplayer_reload) {
           FileLoad();
           wavplayer_reload = false;
-          if (wavplayer_ready) wavplayer.setBeatStart(start_beat_mod);
         }
+
+        if (wavplayer_ready && !loop_on)
+          wavplayer.setBeatStart(start_beat_mod);
 
         if (wavplayer_playtrig && (go_time || !tempo_sync)) {
           wavplayer.play();
@@ -432,12 +444,13 @@ private:
   // SD player vars, copied from other dev branch
   bool wavplayer_reload = true;
   bool wavplayer_playtrig = false;
+  volatile bool stop_requested = false;
   bool wavplayer_ready = false;
   uint16_t wavplayer_select = 1;
   uint16_t start_beat = 0;
   uint16_t start_beat_mod = 0;
   uint8_t loop_length = 8;
-  int8_t loop_count = 0;
+  uint8_t loop_count = 0;
   bool loop_on = false;
   bool syncloopstart = false;
 
@@ -453,6 +466,9 @@ private:
     filename[0] += file_select_mod / 100;
     filename[1] += file_select_mod / 10 % 10;
     filename[2] += file_select_mod % 10;
+    loop_on = false;
+    loop_count = 0;
+    wavplayer.setPlayStart(play_start_sample);
     wavplayer_ready = wavplayer.playWav(filename);
   }
   void StartPlaying() {
@@ -463,10 +479,9 @@ private:
     return wavplayer.isPlaying();
   }
   void ToggleFilePlayer() {
-    if (wavplayer.isPlaying()) {
-      wavplayer.stop();
-      //wavplayer.setPlayStart(play_start_sample);
-      loop_on = false;
+    if (wavplayer.isPlaying() || wavplayer_playtrig) {
+      // stop() reloads SD buffers; perform it in mainloop().
+      stop_requested = true;
     } else if (SDcard_Ready) {
       if (file_select_sh) SampleFileSelect(false);
       StartPlaying();
@@ -536,10 +551,14 @@ private:
   uint16_t GetFileBPM() {
     return (uint16_t)wavplayer.getBPM();
   }
-  void FileMatchTempo() {
-    wavplayer.matchTempo(
-      HS::clock_m.GetTempoFloat() * (playrate * 0.01f + playrate_cv.InF(0.0f))
-    );
+  void FileMatchTempo(float rate) {
+    const float bpm = wavplayer.getBPM();
+    if (bpm > 0.0f) {
+      const float target = HS::clock_m.GetTempoFloat() * rate;
+      wavplayer.matchTempo(constrain(target, -2.0f * bpm, 2.0f * bpm));
+    } else {
+      FileRate(rate);
+    }
   }
   void FileLevel(float lvl) {
     bool dry = (djfilter_mod < 2 && djfilter_mod > -2);
