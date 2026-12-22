@@ -1470,7 +1470,8 @@ private:
 
             preset_cursor = 0; // deactivate preset selection
             config_page = HIDE_CONFIG;
-            view_state = APPLETS;
+            if (view_state != AUDIO_SETUP || config_cursor != LOAD_PRESET)
+                view_state = APPLETS;
             isEditing = false;
             return;
         }
