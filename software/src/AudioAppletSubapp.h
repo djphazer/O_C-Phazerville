@@ -103,7 +103,7 @@ public:
       last_stats_update = 0;
       mem_percent = static_cast<int16_t>(
         100 * static_cast<float>(AudioMemoryUsageMax_F32())
-        / OC::AudioIO::AUDIO_MEMORY
+        / OC::AudioIO::F32_AUDIO_MEMORY
       );
       cpu_percent = static_cast<int16_t>(AudioProcessorUsageMax());
       AudioProcessorUsageMaxReset();
