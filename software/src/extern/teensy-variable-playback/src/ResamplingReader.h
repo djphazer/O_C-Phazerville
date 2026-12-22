@@ -257,7 +257,18 @@ public:
             return false;
         }
 
+        if (_numChannels <= 0 || _numChannels > int(MAX_CHANNELS) ||
+            _file_sample_rate <= 0) {
+            close();
+            return false;
+        }
+        const uint32_t availableWords = _file_size / 2 - _header_offset;
+        if (_file_samples > availableWords) _file_samples = availableWords;
         _file_samples /= _numChannels;
+        if (!_file_samples) {
+            close();
+            return false;
+        }
         _loop_start = 0;
         _loop_finish = _file_samples;
 
@@ -266,6 +277,10 @@ public:
         setLoopStart(/*_samples_to_start*/(_loop_start));
         setLoopFinish(/*_samples_to_start*/(_loop_finish));
         reset(); // sets _bufferPosition1 ready for playback
+        if (_play_state != PAUSED) {
+            close();
+            return false;
+        }
 
         _play_state = startPaused ? PAUSED : PLAYING;
         return true;
@@ -279,7 +294,7 @@ public:
 	size_t getBufferSize(void) { return _sourceBuffer?_sourceBuffer->getBufferSize():-1; }
 	void resetStatus(void) { if (_sourceBuffer) _sourceBuffer->resetStatus(); }
 	void getStatus(char* buf) { if (_sourceBuffer) _sourceBuffer->getStatus(buf); }
-	void triggerReload(void) { if (_sourceBuffer) _sourceBuffer->triggerReload(_playbackRate); }
+	void triggerReload(void) { if (_sourceBuffer) _sourceBuffer->triggerReload(_playbackRate, _bufferPosition1); }
 
     bool playRaw(const char *filename, uint16_t numChannelsIfRaw){
         return play(filename, false, numChannelsIfRaw);
@@ -296,6 +311,7 @@ public:
         }
         if (available()) {
             reset();
+            if (!available()) return false;
             _play_state = PLAYING;
             return true;
         }
@@ -310,6 +326,18 @@ public:
 
     unsigned int read(void **buf, uint16_t nsamples) {
         if (PLAYING != _play_state) return 0;
+
+        // Consume speed changes at the audio block boundary.
+        if (_loopType == looptype_none && !_useDualPlaybackHead) {
+            _playbackRate = _requestedRate;
+            const int direction = (_playbackRate > 0) - (_playbackRate < 0);
+            if (direction && direction != _lastDirection) {
+                _remainder = 0.0;
+                for (size_t ch = 0; ch < MAX_CHANNELS; ++ch)
+                    _numInterpolationPoints[ch] = 0;
+                _lastDirection = direction;
+            }
+        }
 
         int16_t *index[_numChannels];
         unsigned int count = 0;
@@ -389,7 +417,18 @@ public:
 
             auto delta = static_cast<signed int>(_remainder);
             _remainder -= static_cast<double>(delta);
-            _bufferPosition1 += (delta * _numChannels);
+            if (_loopType == looptype_none && !_useDualPlaybackHead) {
+                const int64_t next = int64_t(_bufferPosition1) + int64_t(delta) * _numChannels;
+                const uint32_t end = _samples_to_start(_file_samples);
+                if (next < int64_t(_header_offset) || next >= int64_t(end)) {
+                    _bufferPosition1 = next < int64_t(_header_offset)
+                        ? (_header_offset ? _header_offset - 1 : UINT32_MAX) : end;
+                    return count;
+                }
+                _bufferPosition1 = uint32_t(next);
+            } else {
+                _bufferPosition1 += (delta * _numChannels);
+            }
 			if (0 != _crossfadeState)  // doing a cross-fade
 			{
 				if (_loopType == loop_type::looptype_pingpong) // bufferPosition2 is going opposite to bufferPosition1
@@ -459,7 +498,11 @@ private:
 
     // read the sample value for given channel and store it at the location pointed to by the pointer 'value'
     bool readNextValue(int16_t *value, uint16_t channel) {
-        if (!_useDualPlaybackHead) {
+        if (!_useDualPlaybackHead && _loopType == looptype_none) {
+            if (_bufferPosition1 < _header_offset ||
+                _bufferPosition1 >= _samples_to_start(_file_samples))
+                return false;
+        } else if (!_useDualPlaybackHead) {
             if (_playbackRate >= 0 ) {
                 // forward playback ...
                 if (looptype_none == _loopType) // ...not looping
@@ -494,6 +537,11 @@ private:
             int result1 =  _getSourceBufferValue(_bufferPosition1, 0, channel);
             int result2 =  _getSourceBufferValue(_bufferPosition2, 0, channel);
             result = ((1.0 - _crossfade ) * result2) + ((_crossfade) * result1);
+        }
+
+        if (_loopType == looptype_none && !_useDualPlaybackHead && _playbackRate == 0.0) {
+            *value = result;
+            return true;
         }
 
         if (_interpolationType == ResampleInterpolationType::resampleinterpolation_linear) {
@@ -609,7 +657,17 @@ private:
 
 public:	
     void setPlaybackRate(double f) {
-        _playbackRate = f * _file_sample_rate / AUDIO_SAMPLE_RATE_EXACT;
+        const double rate = f * _file_sample_rate / AUDIO_SAMPLE_RATE_EXACT;
+        if (!isfinite(rate) || fabs(rate) > 64.0) return;
+
+        // Change direction without moving the playhead.
+        if (_loopType == looptype_none && !_useDualPlaybackHead) {
+            _requestedRate = float(rate);
+            return;
+        }
+        _playbackRate = rate;
+        _requestedRate = float(rate);
+        if (!_file_samples) return;
         if (!_useDualPlaybackHead) {
             if (f < 0.0) {
                 if  (_bufferPosition1 <= _header_offset) {
@@ -646,7 +704,8 @@ public:
     }
 
     float playbackRate() {
-        return _playbackRate;
+        return (_loopType == looptype_none && !_useDualPlaybackHead)
+            ? _requestedRate : _playbackRate;
     }
 
     void loop(uint32_t numSamples) {
@@ -681,6 +740,11 @@ public:
     }
     void reset(void) {
         if (_file_samples == 0) return;
+        stop();
+        _remainder = 0.0;
+        _lastDirection = 0;
+        if (_loopType == looptype_none && !_useDualPlaybackHead)
+            _playbackRate = _requestedRate;
 
         if (_interpolationType != ResampleInterpolationType::resampleinterpolation_none) {
             initializeInterpolationPoints();
@@ -689,7 +753,23 @@ public:
         for (size_t i=0;i<MAX_CHANNELS;i++)
             _numInterpolationPoints[i] = 0;
 
-        if (_playbackRate >= 0.0)
+        if (_loopType == looptype_none && !_useDualPlaybackHead) {
+            uint32_t frame = 0;
+            switch (_play_start) {
+                case play_start_sample:
+                    frame = _playbackRate < 0.0 ? _file_samples - 1 : 0;
+                    break;
+                case play_start_loop:
+                    frame = _loop_start;
+                    break;
+                case play_start_arbitrary:
+                    frame = _playback_start;
+                    break;
+            }
+            if (frame >= _file_samples) frame = _file_samples - 1;
+            _bufferPosition1 = _samples_to_start(frame);
+        }
+        else if (_playbackRate >= 0.0)
         {
             // forward playback - set _file_offset to
             switch (_play_start)
@@ -780,14 +860,14 @@ public:
     }
 
     void setBeatStart(uint16_t beatnum) {
-        if (_tempo_bpm == 0.0) {
+        if (!beatnum || !(_tempo_bpm > 0.0f) || !_file_samples) {
           _play_start = play_start::play_start_sample;
           _playback_start = 0;
           return;
         }
-        const int samples_per_beat = _file_sample_rate * 60 / _tempo_bpm;
+        const double frame = double(_file_sample_rate) * 60 * beatnum / _tempo_bpm;
         _play_start = play_start::play_start_arbitrary;
-        _playback_start = samples_per_beat * beatnum;
+        _playback_start = frame >= _file_samples ? _file_samples - 1 : uint32_t(frame);
     }
 
     void setPlayStart(play_start start, uint32_t playback_start) {
@@ -806,7 +886,11 @@ public:
     }
 
     uint32_t getPosition() {
-        return (((_crossfade < 0.5)? _bufferPosition1 : _bufferPosition2) - _header_offset) / _numChannels;
+        if (_numChannels <= 0 || !_file_samples) return 0;
+        const uint32_t position = (_crossfade < 0.5) ? _bufferPosition1 : _bufferPosition2;
+        if (position < _header_offset || position == UINT32_MAX) return 0;
+        const uint32_t frame = (position - _header_offset) / _numChannels;
+        return frame > _file_samples ? _file_samples : frame;
     }
     int getBufferPosition1() {
         return _bufferPosition1;
@@ -880,12 +964,14 @@ public:
 protected:
     volatile PlayState _play_state = STOPPED;
 
-    uint32_t _file_size;
+    uint32_t _file_size = 0;
     uint32_t _header_offset = 0; // == (header size in bytes ) / 2
 
     uint32_t stall_time = 0;
     float _tempo_bpm = 0.0;
     double _playbackRate = 1.0;
+    volatile float _requestedRate = 1.0f;
+    int8_t _lastDirection = 0;
     double _remainder = 0.0;
     loop_type _loopType = loop_type::looptype_none;
     play_start _play_start = play_start::play_start_sample;
@@ -912,8 +998,13 @@ protected:
     
     void initializeInterpolationPoints(void) {}
 	
-	int16_t _getSourceBufferValue(int pos, int offset, uint16_t channel) 
-		{ return getSourceBufferValue(pos + offset*_numChannels + channel); }
+    int16_t _getSourceBufferValue(int pos, int offset, uint16_t channel)
+    {
+        const int64_t index = int64_t(pos) + int64_t(offset) * _numChannels + channel;
+        if (index < int64_t(_header_offset) ||
+            index >= int64_t(_samples_to_start(_file_samples))) return 0;
+        return getSourceBufferValue(index);
+    }
 
 	void _addInterpolationPoint(uint16_t channel, uint32_t x, int16_t y)
 	{

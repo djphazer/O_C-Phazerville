@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <vector>
 #include <algorithm> // to get std::reverse
+#include <new>
+#include <type_traits>
 #include "loop_type.h"
 
 
@@ -30,10 +32,10 @@ public:
     if (bufInPSRAM) extmem_free(buffer);
     else free(buffer);
   }
-  uint32_t index;
-  int16_t buffer_size;
+  uint32_t index = 0;
+  int16_t buffer_size = 0;
   char status;
-  bool bufInPSRAM; // true if buffer points to memory allocated in PSRAM
+  bool bufInPSRAM = false; // true if buffer points to memory allocated in PSRAM
   int16_t* buffer = nullptr;
 };
 
@@ -93,6 +95,17 @@ public:
 	 * available (forward playback), or before the minimum
 	 * (reverse playback).
 	 */
+    void triggerReload(float playbackRate, uint32_t position)
+    {
+        if (_loop_type == looptype_none) {
+            if (playbackRate != 0.0f)
+                prevPlaybackRate = playbackRate;
+            fillWindow(position, prevPlaybackRate >= 0.0f, false, false);
+        } else {
+            triggerReload(playbackRate);
+        }
+    }
+
 	void triggerReload(float playbackRate) //!< direction and speed of playback
 	{
 		float pbr = playbackRate;
@@ -162,9 +175,11 @@ public:
 				switch (_loop_type)
 				{
 					case loop_type::looptype_none:
-						if (nextIdx == 0)
-							doLoad = false;
-						break;
+                        if (nextIdx == 0)
+                            doLoad = false;
+                        else
+                            --nextIdx;
+                        break;
 						
 					case loop_type::looptype_repeat:
 						if (nextIdx <= _loop_start_blocks) 	// trying to go too far...
@@ -337,32 +352,93 @@ public:
 	size_t loadBuffer(indexedbuffer* buf,	//!< buffer to load
 					  uint32_t i)				//!< index of first sample
 	{		
-		// figure out file position to load into the buffer
-		size_t basePos = i & buffer_mask;
-		size_t seekPos = basePos * element_size;
-		
-		// load the sample data from the file: note BUFFER_SIZE is in samples
-		_file.seek(seekPos);
-		size_t bytesRead = _file.read(buf->buffer, BUFFER_SIZE * element_size);
-		#ifndef TEENSYDUINO
-		if (!_file.available()){  
-			_file.close();
-			_file = open(_filename);
-		}
-		#endif
-		
-		// fill in remaining indexedbuffer information: at the end of the file
-		// we may not have enough samples to fill the buffer.
-		buf->index = i >> buffer_to_index_shift;	// say which samples it'll have in it
-		buf->buffer_size = bytesRead; // amount of data (bytes, not samples...)
-		buf->status = loaded;
-		
-		bufs = _buffers[0];
-		
-		return bytesRead;
+        // Invalidate the slot before SD I/O.
+        bool intEnabled = NVIC_IS_ENABLED(IRQ_SOFTWARE) != 0;
+        AudioNoInterrupts();
+        buf->buffer_size = 0;
+        if (intEnabled) AudioInterrupts();
+
+        if (!buf->buffer) return 0;
+        const uint64_t seekPos = uint64_t(i & buffer_mask) * element_size;
+        const uint64_t fileSize = _file.size();
+        if (seekPos >= fileSize || seekPos > UINT32_MAX) return 0;
+
+        if constexpr (std::is_void<decltype(_file.seek(uint32_t(seekPos)))>::value) {
+            _file.seek(uint32_t(seekPos));
+        } else if (!_file.seek(uint32_t(seekPos))) {
+            return 0;
+        }
+
+        const size_t capacity = BUFFER_SIZE * element_size;
+        const int bytesRead = _file.read(buf->buffer, capacity);
+        if (bytesRead <= 0 || size_t(bytesRead) > capacity) return 0;
+
+        intEnabled = NVIC_IS_ENABLED(IRQ_SOFTWARE) != 0;
+        AudioNoInterrupts();
+        buf->index = i >> buffer_to_index_shift;
+        buf->buffer_size = bytesRead;
+        buf->status = loaded;
+        if (intEnabled) AudioInterrupts();
+        return bytesRead;
 	}
 	
 	
+    // Retain cached blocks on both sides of the playhead.
+    size_t fillWindow(uint32_t position, bool forwards, bool allocate, bool psram)
+    {
+        const uint64_t words = _file.size() / element_size;
+        if (!words || uint64_t(position) >= words) return 0;
+
+        const uint32_t last = (words - 1) >> buffer_to_index_shift;
+        const uint32_t center = position >> buffer_to_index_shift;
+        const uint32_t count = last + 1 < MAX_NUM_BUFFERS ? last + 1 : MAX_NUM_BUFFERS;
+        const uint32_t behind = (count - 1) / 3;
+        const uint32_t left = forwards ? behind : count - 1 - behind;
+
+        uint32_t first = center > left ? center - left : 0;
+        if (first > last + 1 - count) first = last + 1 - count;
+        const uint32_t end = first + count;
+
+        if (allocate) {
+            while (_buffers.size() < count) {
+                auto* buf = new (std::nothrow) indexedbuffer(BUFFER_SIZE, psram);
+                if (!buf || !buf->buffer) {
+                    delete buf;
+                    break;
+                }
+                bool intEnabled = NVIC_IS_ENABLED(IRQ_SOFTWARE) != 0;
+                AudioNoInterrupts();
+                _buffers.push_back(buf);
+                if (intEnabled) AudioInterrupts();
+            }
+        }
+
+        size_t total = 0;
+        for (uint32_t n = 0; n < count; ++n) {
+            uint32_t block = n == 0 ? center : first + n - 1;
+            if (n && block >= center) ++block;
+
+            indexedbuffer* match = nullptr;
+            indexedbuffer* victim = nullptr;
+
+            for (auto* buf : _buffers) {
+                if (buf->buffer_size > 0 && buf->index == block) {
+                    match = buf;
+                    break;
+                }
+                if (!buf->buffer_size || buf->index < first || buf->index >= end)
+                    victim = buf;
+            }
+
+            const size_t valid = match ? size_t(match->buffer_size) :
+                victim ? loadBuffer(victim, block << buffer_to_index_shift) : 0;
+
+            if (n == 0 && !valid) return 0;
+            total += valid;
+        }
+        return total;
+    }
+
 	/**
 	 * Preload buffere.
 	 */
@@ -370,6 +446,11 @@ public:
 						 bool bufInPSRAM,		//!< true if we want to use PSRAM to buffer audio
 						 bool forwards = true) 	//!< true if playback is forwards (at the start)
 	{
+        if (_loop_type == looptype_none) {
+            if (i < 0) return 0;
+            prevPlaybackRate = forwards ? 1.0f : -1.0f;
+            return fillWindow(uint32_t(i), forwards, true, bufInPSRAM);
+        }
 		size_t numInVector = _buffers.size();
 		size_t total = 0, loaded;
 		
@@ -390,15 +471,18 @@ public:
 			else
 				buf = _buffers[bufn];
 			
+			if (i < 0) break;
 			loaded = loadBuffer(buf,i);
 			total += loaded;
-			if (loaded < BUFFER_SIZE) // end of file, no more buffers needed
+			if (loaded < BUFFER_SIZE * element_size && forwards) // end of file
 				break;
 			
 			if (forwards)
 				i += BUFFER_SIZE;
-			else
+			else if (i >= int(BUFFER_SIZE))
 				i -= BUFFER_SIZE;
+			else
+				break;
 		}
 		
 		return total;
@@ -417,7 +501,8 @@ public:
         int32_t indexFor_i = i >> buffer_to_index_shift;
         indexedbuffer *match = find_with_index(indexFor_i); // find which buffer has the sample
 		
-        if (match == nullptr)  // none of the buffers contains the required sample
+        if (i < 0 || match == nullptr ||
+            (i & ~buffer_mask) >= size_t(match->buffer_size) / element_size)
 		{
 			fails++;
 			zero = 0; 		// in case someone wrote to the reference at some point!

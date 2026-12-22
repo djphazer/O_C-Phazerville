@@ -56,6 +56,11 @@ public:
         }
     }
     void retrig_process(void) override {
+        if (_loopType == looptype_none && !_useDualPlaybackHead) {
+            reset();
+            if (available()) _play_state = PLAYING;
+            return;
+        }
         switch (_play_start)
         {
             case play_start::play_start_sample: // first audio block in file

@@ -197,6 +197,8 @@ class AudioPlayResmp : public AudioStream, public newdigate::AudioEventResponder
         void triggerReload()  { return reader->triggerReload(this); }
         void retrigger() {
             disableResponse();
+            reader->stop();
+            clearEvent();
             reader->retrigger();
             enableResponse();
         }
