@@ -185,6 +185,14 @@ class AudioPlayResmp : public AudioStream, public newdigate::AudioEventResponder
             reader->reset();
 			enableResponse();
         }
+        // Release SD buffers on applet unload to recover RAM2
+        // when switching applets or presets.
+        void close() {
+            disableResponse();
+            clearEvent();
+            if (reader) reader->close();
+            enableResponse();
+        }
         void pause(void) {
             triggerEvent(evPause, reader);
         }

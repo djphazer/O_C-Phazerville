@@ -80,11 +80,15 @@ public:
 
     IndexableSDFile<BUFFER_SIZE_SD, BUFFER_COUNT_SD>* createSourceBuffer() override {
         File f = open(_filename);
-        return new IndexableSDFile<BUFFER_SIZE_SD, BUFFER_COUNT_SD>(_filename, _sd, f);
+        using Buffer = IndexableSDFile<BUFFER_SIZE_SD, BUFFER_COUNT_SD>;
+        if (!playbackRAM2Available(sizeof(Buffer))) return nullptr;
+        return new (std::nothrow) Buffer(_filename, _sd, f);
     }
 
     IndexableSDFile<BUFFER_SIZE_SD, BUFFER_COUNT_SD>* createSourceBuffer(File& file) override {
-        return new IndexableSDFile<BUFFER_SIZE_SD, BUFFER_COUNT_SD>(_filename, _sd, file);
+        using Buffer = IndexableSDFile<BUFFER_SIZE_SD, BUFFER_COUNT_SD>;
+        if (!playbackRAM2Available(sizeof(Buffer))) return nullptr;
+        return new (std::nothrow) Buffer(_filename, _sd, file);
     }
 
 protected:    

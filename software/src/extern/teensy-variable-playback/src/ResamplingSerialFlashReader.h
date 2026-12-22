@@ -54,11 +54,15 @@ public:
 
     IndexableSerialFlashFile<BUFFER_SIZE_SERIALFLASH, BUFFER_COUNT_SERIALFLASH>* createSourceBuffer() override {
         SerialFlashFile f = open(_filename);
-        return new IndexableSerialFlashFile<BUFFER_SIZE_SERIALFLASH, BUFFER_COUNT_SERIALFLASH>(_myFS, _filename, f);
+        using Buffer = IndexableSerialFlashFile<BUFFER_SIZE_SERIALFLASH, BUFFER_COUNT_SERIALFLASH>;
+        if (!playbackRAM2Available(sizeof(Buffer))) return nullptr;
+        return new (std::nothrow) Buffer(_myFS, _filename, f);
     }
 
     IndexableSerialFlashFile<BUFFER_SIZE_SERIALFLASH, BUFFER_COUNT_SERIALFLASH>* createSourceBuffer(SerialFlashFile& file) override {
-        return new IndexableSerialFlashFile<BUFFER_SIZE_SERIALFLASH, BUFFER_COUNT_SERIALFLASH>(_myFS, _filename, file);
+        using Buffer = IndexableSerialFlashFile<BUFFER_SIZE_SERIALFLASH, BUFFER_COUNT_SERIALFLASH>;
+        if (!playbackRAM2Available(sizeof(Buffer))) return nullptr;
+        return new (std::nothrow) Buffer(_myFS, _filename, file);
     }
 
 protected:    

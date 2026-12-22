@@ -55,7 +55,16 @@ public:
     }
   }
   void Unload() {
-    wavplayer.stop();
+    wavplayer.close();
+    wavplayer_ready = false;
+    wavplayer_reload = true;
+    wavplayer_playtrig = false;
+    stop_requested = false;
+    retrig = false;
+    syncloopstart = false;
+    sync_trig = false;
+    loop_on = false;
+    loop_count = 0;
     AllowRestart();
   }
 

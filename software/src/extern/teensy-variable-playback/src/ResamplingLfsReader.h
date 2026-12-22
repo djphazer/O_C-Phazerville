@@ -51,10 +51,14 @@ public:
 
     IndexableLittleFSFile<BUFFER_SIZE_LFS, BUFFER_COUNT_LFS>* createSourceBuffer() override {
         File f = open(_filename);
-        return new IndexableLittleFSFile<BUFFER_SIZE_LFS, BUFFER_COUNT_LFS>(_myFS, _filename, f);
+        using Buffer = IndexableLittleFSFile<BUFFER_SIZE_LFS, BUFFER_COUNT_LFS>;
+        if (!playbackRAM2Available(sizeof(Buffer))) return nullptr;
+        return new (std::nothrow) Buffer(_myFS, _filename, f);
     }
     IndexableLittleFSFile<BUFFER_SIZE_LFS, BUFFER_COUNT_LFS>* createSourceBuffer(File& file) override {
-        return new IndexableLittleFSFile<BUFFER_SIZE_LFS, BUFFER_COUNT_LFS>(_myFS, _filename, file);
+        using Buffer = IndexableLittleFSFile<BUFFER_SIZE_LFS, BUFFER_COUNT_LFS>;
+        if (!playbackRAM2Available(sizeof(Buffer))) return nullptr;
+        return new (std::nothrow) Buffer(_myFS, _filename, file);
     }
 
 protected:    

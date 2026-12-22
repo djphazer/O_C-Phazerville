@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include <cstdint>
 #include "loop_type.h"
+#include "PlaybackMemory.h"
 #include "interpolation.h"
 #include "waveheaderparser.h"
 
@@ -112,8 +113,12 @@ public:
         if (!isWave) // if raw file, then hardcode the numChannels as per the parameter
             setNumChannels(numChannelsIfRaw);
 
-        _filename = new char[strlen(filename)+1] {0};
-        memcpy(_filename, filename, strlen(filename) + 1);
+        if (!filename) return false;
+        const size_t bytes = strlen(filename) + 1;
+        if (!playbackRAM2Available(bytes)) return false;
+        _filename = new (std::nothrow) char[bytes];
+        if (!_filename) return false;
+        memcpy(_filename, filename, bytes);
 
         TFile file = open(_filename);
 		
@@ -273,6 +278,11 @@ public:
         _loop_finish = _file_samples;
 
         _sourceBuffer = createSourceBuffer(file);
+        if (!_sourceBuffer) {
+            file.close();
+            close();
+            return false;
+        }
         setLoopType(_loopType);
         setLoopStart(/*_samples_to_start*/(_loop_start));
         setLoopFinish(/*_samples_to_start*/(_loop_finish));

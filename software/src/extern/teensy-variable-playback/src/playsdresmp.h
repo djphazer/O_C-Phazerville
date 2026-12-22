@@ -17,16 +17,19 @@ class AudioPlaySdResmp : public AudioPlayResmp<newdigate::ResamplingSdReader>
 {
 public:
     AudioPlaySdResmp(SDClass &sd = SD) :
-        AudioPlayResmp<newdigate::ResamplingSdReader>()
+        AudioPlayResmp<newdigate::ResamplingSdReader>(), reader_storage(sd)
     {
-        reader = new newdigate::ResamplingSdReader(sd);
+        reader = &reader_storage;
         begin();
     }
     
 
     virtual ~AudioPlaySdResmp() {
-        delete reader;
+        close();
     }
+
+private:
+    newdigate::ResamplingSdReader reader_storage;
 };
 
 

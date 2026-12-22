@@ -4,7 +4,8 @@
 #include <Arduino.h>
 #include <SD.h>
 #include <cstdint>
-#include <vector>
+#include <array>
+#include "PlaybackMemory.h"
 #include <algorithm> // to get std::reverse
 #include <new>
 #include <type_traits>
@@ -17,24 +18,39 @@ namespace newdigate {
 class indexedbuffer 
 {
 public:
-  indexedbuffer(int16_t samples, bool usePSRAM = false) : status('.') {
+  bool allocate(size_t samples, bool usePSRAM) {
+    const size_t bytes = samples * sizeof *buffer;
+
+    if (!usePSRAM && playbackRAM2Available(bytes))
+      buffer = static_cast<int16_t*>(malloc(bytes));
+
+    if (!buffer && external_psram_size) {
+      buffer = static_cast<int16_t*>(extmem_malloc(bytes));
+      bufInPSRAM = buffer != nullptr;
+    }
+
+    if (!buffer && usePSRAM && playbackRAM2Available(bytes))
+      buffer = static_cast<int16_t*>(malloc(bytes));
+
+    return buffer != nullptr;
+  }
+
+  void release() {
+    if (buffer) {
+      if (bufInPSRAM) extmem_free(buffer);
+      else free(buffer);
+    }
     buffer = nullptr;
-
-    if (!usePSRAM) // prefer RAM2
-      buffer = (int16_t*)malloc(samples * sizeof *buffer);
-
-    if (!buffer) { // fallback to PSRAM
-      buffer = (int16_t*)extmem_malloc(samples * sizeof *buffer);
-      bufInPSRAM = (buffer != nullptr);
-    } else bufInPSRAM = false;
+    buffer_size = 0;
+    bufInPSRAM = false;
+    status = '.';
   }
-  ~indexedbuffer(void) {
-    if (bufInPSRAM) extmem_free(buffer);
-    else free(buffer);
-  }
+
+  ~indexedbuffer() { release(); }
+
   uint32_t index = 0;
   int16_t buffer_size = 0;
-  char status;
+  char status = '.';
   bool bufInPSRAM = false; // true if buffer points to memory allocated in PSRAM
   int16_t* buffer = nullptr;
 };
@@ -61,16 +77,11 @@ public:
 	int fails;
 	float prevPlaybackRate; // record of playback rate in force on previous reload
 	
-    IndexableFile(const char *filename) : 
-        buffer_to_index_shift(log2(BUFFER_SIZE)), 
-		buffer_mask(~(BUFFER_SIZE - 1)),
-		fails(0),
-		prevPlaybackRate(0.0f),
-        _buffers()
-    {
-		_filename = new char[strlen(filename)+1] {0};
-		memcpy(_filename, filename, strlen(filename));
-    }
+    IndexableFile(const char*) :
+        buffer_to_index_shift(log2(BUFFER_SIZE)),
+        buffer_mask(~(BUFFER_SIZE - 1)),
+        fails(0),
+        prevPlaybackRate(0.0f) {}
   
   
     virtual ~IndexableFile() {
@@ -121,7 +132,7 @@ public:
 			playbackRate = prevPlaybackRate; // say playback is in old direction
 		}
 		
-		while (!_buffers.empty() && unused == _buffers[0]->status)
+		while (_buffer_count != 0 && unused == _buffers[0]->status)
 		{
 			uint32_t nextIdx = 0;
 			bool doLoad = true;
@@ -147,7 +158,7 @@ public:
 							indexedbuffer* nl = _buffers.back();
 							int nextLast = nl->index; // get index of previous reload
 							*/
-							uint32_t nextLast = _buffers[MAX_NUM_BUFFERS - 1]->index;
+							uint32_t nextLast = _buffers[_buffer_count - 1]->index;
 							if (nextLast + 1 == nextIdx) 	// haven't looped back already...
 								nextIdx = _loop_start_blocks;	// ...go back to start
 							else
@@ -159,7 +170,7 @@ public:
 						if (nextIdx > _loop_finish_blocks) 	// trying to go too far...
 						{
 							bufferAction = nopBuffer;
-							if (read == _buffers[MAX_NUM_BUFFERS - 1]->status)  // last update used last buffer, so...
+							if (read == _buffers[_buffer_count - 1]->status)  // last update used last buffer, so...
 							{
 								bufferAction = reverseBuffer;					// ...reverse the order, start ponging
 							}
@@ -184,7 +195,7 @@ public:
 					case loop_type::looptype_repeat:
 						if (nextIdx <= _loop_start_blocks) 	// trying to go too far...
 						{
-							uint32_t nextLast = _buffers[MAX_NUM_BUFFERS - 1]->index;
+							uint32_t nextLast = _buffers[_buffer_count - 1]->index;
 							if (nextLast == nextIdx) 	// haven't looped back already...
 								nextIdx = _loop_finish_blocks;	// ...go back to loop start (end of file)
 							else
@@ -196,7 +207,7 @@ public:
 						if (nextIdx <= _loop_start_blocks) 	// trying to go too far...
 						{
 							bufferAction = nopBuffer;
-							if (read == _buffers[MAX_NUM_BUFFERS - 1]->status)  // last update used last buffer, so...
+							if (read == _buffers[_buffer_count - 1]->status)  // last update used last buffer, so...
 							{
 								bufferAction = reverseBuffer;					// ...reverse the order, start pinging
 							}
@@ -221,13 +232,12 @@ public:
 				switch (bufferAction)
 				{
 					case reverseBuffer: // reverse the order
-						std::reverse(_buffers.begin(), _buffers.end()); 
+						std::reverse(_buffers.begin(), _buffers.begin() + _buffer_count);
 						prevPlaybackRate = -prevPlaybackRate; // record new playback direction
 						break;
 						
 					case moveBuffer: // move front element to back
-						_buffers.erase(_buffers.begin());	
-						_buffers.push_back(reload);
+						std::rotate(_buffers.begin(), _buffers.begin() + 1, _buffers.begin() + _buffer_count);
 						break;
 						
 					default:
@@ -253,16 +263,16 @@ public:
 	{
 		bool intEnabled = NVIC_IS_ENABLED(IRQ_SOFTWARE) != 0; 
 		AudioNoInterrupts(); // ===============================================
-		for (auto && x : _buffers)
-			x->status = loaded;
+		for (size_t n = 0; n < _buffer_count; ++n)
+			_buffers[n]->status = loaded;
 		if (intEnabled)
 			AudioInterrupts(); // ===============================================
 	}
 	
 	void getStatus(char* buf)
 	{
-		for (auto && x : _buffers)
-			*buf++ = x->status;
+		for (size_t n = 0; n < _buffer_count; ++n)
+			*buf++ = _buffers[n]->status;
 		*buf=0;
 	}
 
@@ -286,8 +296,9 @@ public:
 		
 		if (includeLoopEnds)
 		{
-			for (auto && x : _buffers)
+			for (auto* x : _buffers)
 			{
+				if (!x) break;
 				if (x->index > max)
 				{
 					max = x->index;
@@ -297,8 +308,9 @@ public:
 		}
 		else
 		{
-			for (auto && x : _buffers)
+			for (auto* x : _buffers)
 			{
+				if (!x) break;
 				if (x->index > max)
 				{
 					max = x->index;
@@ -320,8 +332,9 @@ public:
 		
 		if (includeLoopEnds)
 		{
-			for (auto && x : _buffers)
+			for (auto* x : _buffers)
 			{
+				if (!x) break;
 				if (x->index < min)
 				{
 					min = x->index;
@@ -331,8 +344,9 @@ public:
 		}
 		else
 		{
-			for (auto && x : _buffers)
+			for (auto* x : _buffers)
 			{
+				if (!x) break;
 				if (x->index < min)
 				{
 					min = x->index;
@@ -383,6 +397,18 @@ public:
 	}
 	
 	
+    indexedbuffer* addBuffer(bool psram) {
+        if (_buffer_count == MAX_NUM_BUFFERS) return nullptr;
+        auto* buf = &_buffer_storage[_buffer_count];
+        if (!buf->allocate(BUFFER_SIZE, psram)) return nullptr;
+
+        const bool intEnabled = NVIC_IS_ENABLED(IRQ_SOFTWARE) != 0;
+        AudioNoInterrupts();
+        _buffers[_buffer_count++] = buf;
+        if (intEnabled) AudioInterrupts();
+        return buf;
+    }
+
     // Retain cached blocks on both sides of the playhead.
     size_t fillWindow(uint32_t position, bool forwards, bool allocate, bool psram)
     {
@@ -391,27 +417,23 @@ public:
 
         const uint32_t last = (words - 1) >> buffer_to_index_shift;
         const uint32_t center = position >> buffer_to_index_shift;
-        const uint32_t count = last + 1 < MAX_NUM_BUFFERS ? last + 1 : MAX_NUM_BUFFERS;
+        const uint32_t desired = last + 1 < MAX_NUM_BUFFERS ? last + 1 : MAX_NUM_BUFFERS;
+
+        // Preserve playback with fewer buffers when RAM2 is tight.
+        if (allocate) {
+            while (_buffer_count < desired) {
+                if (!addBuffer(psram)) break;
+            }
+        }
+        const uint32_t count = _buffer_count < desired ? _buffer_count : desired;
+        if (!count) return 0;
+
         const uint32_t behind = (count - 1) / 3;
         const uint32_t left = forwards ? behind : count - 1 - behind;
 
         uint32_t first = center > left ? center - left : 0;
         if (first > last + 1 - count) first = last + 1 - count;
         const uint32_t end = first + count;
-
-        if (allocate) {
-            while (_buffers.size() < count) {
-                auto* buf = new (std::nothrow) indexedbuffer(BUFFER_SIZE, psram);
-                if (!buf || !buf->buffer) {
-                    delete buf;
-                    break;
-                }
-                bool intEnabled = NVIC_IS_ENABLED(IRQ_SOFTWARE) != 0;
-                AudioNoInterrupts();
-                _buffers.push_back(buf);
-                if (intEnabled) AudioInterrupts();
-            }
-        }
 
         size_t total = 0;
         for (uint32_t n = 0; n < count; ++n) {
@@ -422,6 +444,7 @@ public:
             indexedbuffer* victim = nullptr;
 
             for (auto* buf : _buffers) {
+                if (!buf) break;
                 if (buf->buffer_size > 0 && buf->index == block) {
                     match = buf;
                     break;
@@ -451,42 +474,29 @@ public:
             prevPlaybackRate = forwards ? 1.0f : -1.0f;
             return fillWindow(uint32_t(i), forwards, true, bufInPSRAM);
         }
-		size_t numInVector = _buffers.size();
-		size_t total = 0, loaded;
-		
-		for (unsigned int bufn = 0; bufn < MAX_NUM_BUFFERS; bufn++)
-		{
-			indexedbuffer* buf;
-			if (bufn >= numInVector)
-			{
-				// this is SLOW (~200us) - why? Only if in PSRAM?
-				buf = new indexedbuffer(BUFFER_SIZE, bufInPSRAM);
-				
-				bool intEnabled = NVIC_IS_ENABLED(IRQ_SOFTWARE) != 0; 
-				AudioNoInterrupts();
-				_buffers.push_back(buf);
-				if (intEnabled)
-					AudioInterrupts();
-			}
-			else
-				buf = _buffers[bufn];
-			
-			if (i < 0) break;
-			loaded = loadBuffer(buf,i);
-			total += loaded;
-			if (loaded < BUFFER_SIZE * element_size && forwards) // end of file
-				break;
-			
-			if (forwards)
-				i += BUFFER_SIZE;
-			else if (i >= int(BUFFER_SIZE))
-				i -= BUFFER_SIZE;
-			else
-				break;
-		}
-		
-		return total;
-	}
+        size_t total = 0, loaded;
+
+        for (size_t bufn = 0; bufn < MAX_NUM_BUFFERS; ++bufn) {
+            if (i < 0 || uint64_t(uint32_t(i) & buffer_mask) >= _file.size() / element_size)
+                break;
+
+            auto* buf = bufn < _buffer_count ? _buffers[bufn] : addBuffer(bufInPSRAM);
+            if (!buf) break;
+
+            loaded = loadBuffer(buf, i);
+            if (!loaded) return 0;
+            total += loaded;
+            if (loaded < BUFFER_SIZE * element_size && forwards) break;
+
+            if (forwards)
+                i += BUFFER_SIZE;
+            else if (i >= int(BUFFER_SIZE))
+                i -= BUFFER_SIZE;
+            else
+                break;
+        }
+        return total;
+    }
 	
 	/*
 	 Retrieve a single sample from an "indexed file".
@@ -519,17 +529,13 @@ public:
             _file.close();
         }
 
-		// delete all buffered data and clear the vector
-		for (auto && x : _buffers){
-            delete x;
+        // Release audio data; the fixed buffer descriptors never allocate.
+        for (auto* buf : _buffers) {
+            if (!buf) break;
+            buf->release();
         }
-        _buffers.clear();
-
-		// delete the filename
-        if (_filename != nullptr) {
-            delete [] _filename;
-            _filename = nullptr;
-        }    
+        _buffers.fill(nullptr);
+        _buffer_count = 0;
     }
 	
 	void setLoopType(loop_type l) { _loop_type = l; }
@@ -538,7 +544,6 @@ public:
 
 protected:
     TFile _file;
-    char *_filename;
 	
 	// we need a copy of the loop parameters in
 	// order to pre-load the buffers correctly
@@ -546,14 +551,17 @@ protected:
     uint32_t _loop_start_blocks = 0;
     uint32_t _loop_finish_blocks = 0;
 	
-	// vector of audio buffers with status etc.
-	std::vector<indexedbuffer*> _buffers;
+    // Fixed buffer descriptors and playback order; no vector heap allocation.
+    std::array<indexedbuffer, MAX_NUM_BUFFERS> _buffer_storage{};
+    std::array<indexedbuffer*, MAX_NUM_BUFFERS> _buffers{};
+    size_t _buffer_count = 0;
 
 	// search vector of buffers for the one with a 
 	// specific sample (set) in it.
 	// return pointer to correct indexedbuffer, or nullptr if not buffered
     indexedbuffer* find_with_index(uint32_t i) {
-        for (auto && x : _buffers){
+        for (auto* x : _buffers) {
+            if (!x) break;
             if (x->index == i && x->buffer_size > 0) {
                 return x;
             }

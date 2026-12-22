@@ -57,7 +57,13 @@ public:
     playback_request.store(REQUEST_NONE);
     env_stage = ENV_IDLE;
     env_level = 0.0f;
-    wavplayer.stop();
+    wavplayer.close();
+    wavplayer_ready = false;
+    sample_starting = false;
+    sample_reload = true;
+    loaded_sample_index = -1;
+    loaded_filename[0] = '\0';
+    filename_scroll_active = false;
     AllowRestart();
   }
 
