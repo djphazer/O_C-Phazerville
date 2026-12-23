@@ -10,6 +10,7 @@
 #include <arm_math.h>
 #include <imxrt.h>
 #include "../extern/f32/AudioStream_F32.h"
+#include "../OC_core.h"
 
 // ---- Schroeder/Moorer Reverb (wet only) ----
 // Parallel comb filters -> series allpass filters
@@ -20,7 +21,46 @@ public:
   AudioEffectReverbSchroederF32() : AudioStream_F32(1, inputQueueArray) {
     setDecayTime(2.5f);   // default ~2.5s
     setDamping(0.5f);     // 0 = bright, 1 = dark
-    reset();
+  }
+
+  // Allocate before connecting the stream.
+  bool begin() {
+    if (buffersReady) return true;
+
+    for (int i = 0; i < COMB_COUNT; ++i) {
+      combBuf[i] = OC::CORE::Allocate<float>(combLen[i]);
+      if (!combBuf[i]) {
+        end();
+        return false;
+      }
+    }
+
+    for (int i = 0; i < ALLPASS_COUNT; ++i) {
+      apBuf[i] = OC::CORE::Allocate<float>(apLen[i]);
+      if (!apBuf[i]) {
+        end();
+        return false;
+      }
+    }
+
+    clearBuffers();
+    buffersReady = true;
+    return true;
+  }
+
+  // Release after disconnecting the stream.
+  void end() {
+    buffersReady = false;
+
+    for (int i = ALLPASS_COUNT - 1; i >= 0; --i) {
+      if (apBuf[i]) extmem_free(apBuf[i]);
+      apBuf[i] = nullptr;
+    }
+
+    for (int i = COMB_COUNT - 1; i >= 0; --i) {
+      if (combBuf[i]) extmem_free(combBuf[i]);
+      combBuf[i] = nullptr;
+    }
   }
 
   // Set decay time in seconds (approximate RT60)
@@ -89,22 +129,19 @@ public:
   }
 
   void reset() {
+    if (!buffersReady) return;
     __disable_irq();
-    for (int i = 0; i < COMB_COUNT; ++i) {
-      combIdx[i] = 0;
-      combStore[i] = 0.0f;
-      memset(combBuf[i], 0, sizeof(combBuf[i]));
-    }
-    for (int i = 0; i < ALLPASS_COUNT; ++i) {
-      apIdx[i] = 0;
-      memset(apBuf[i], 0, sizeof(apBuf[i]));
-    }
+    clearBuffers();
     __enable_irq();
   }
 
   virtual void update(void) override {
     audio_block_f32_t *in = receiveReadOnly_f32(0);
     if (!in) return;
+    if (!buffersReady) {
+      AudioStream_F32::release(in);
+      return;
+    }
 
     audio_block_f32_t *out = AudioStream_F32::allocate_f32();
     if (!out) {
@@ -172,15 +209,7 @@ private:
   // times these lines actually produce AT 48 kHz. They used to be the 44.1 kHz
   // times, which is what made an accepted voicing look like a defect.
   //
-  // Scaling the lengths up to restore the classic times was considered and
-  // rejected on cost: it would take combBuf 68,896 -> 74,976 B and apBuf
-  // 8,896 -> 9,680 B, i.e. +6,864 B of RAM2 heap per instance. RAM2 is the
-  // binding constraint on the whole standalone-effects workstream -- it is the
-  // reason Abyss is out -- and `Factory::get()` silently falls back to PSRAM
-  // once free RAM2 drops under RAM2_HEADROOM (OC_core.h:24,64-65), which
-  // effect_abyss.h:21-25 records as costing >50% CPU. A 9%-shorter reverb is a
-  // voicing you cannot call wrong; a CPU cliff that depends on which app you
-  // opened third is.
+  // Keep the original tuning lengths to preserve the reverb voicing.
   //
   // The wrong rate DID produce one wrong number rather than a different
   // voicing, and that one is fixed: setDecayTime() above.
@@ -212,12 +241,24 @@ private:
   };
   int apLen[ALLPASS_COUNT] = { apLenConst[0], apLenConst[1], apLenConst[2], apLenConst[3] };
 
-  // The maximum buffer size must fit the largest delay
-  static constexpr int COMB_MAX = combLenConst[COMB_COUNT - 1];
-  static constexpr int AP_MAX   = apLenConst[ALLPASS_COUNT - 1];
 
-  float combBuf[COMB_COUNT][COMB_MAX] __attribute__((aligned(4)));
-  float apBuf[ALLPASS_COUNT][AP_MAX]  __attribute__((aligned(4)));
+  // Allocate each delay line at its actual length.
+  float* combBuf[COMB_COUNT] = {};
+  float* apBuf[ALLPASS_COUNT] = {};
+  bool buffersReady = false;
+
+  void clearBuffers() {
+    for (int i = 0; i < COMB_COUNT; ++i) {
+      combIdx[i] = 0;
+      combStore[i] = 0.0f;
+      memset(combBuf[i], 0, combLen[i] * sizeof(float));
+    }
+
+    for (int i = 0; i < ALLPASS_COUNT; ++i) {
+      apIdx[i] = 0;
+      memset(apBuf[i], 0, apLen[i] * sizeof(float));
+    }
+  }
 
   volatile int32_t combIdx[COMB_COUNT] = {0};
   volatile uint16_t apIdx[ALLPASS_COUNT] = {0};

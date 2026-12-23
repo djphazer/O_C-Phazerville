@@ -102,9 +102,15 @@ public:
   }
 
   AudioEffectReverbSchroederF32 *GetBungverb() {
-    return bung_factory.get();
+    auto* verb = bung_factory.get();
+    if (verb && !verb->begin()) {
+      bung_factory.release(verb);
+      return nullptr;
+    }
+    return verb;
   }
   void ReleaseBungverb(AudioEffectReverbSchroederF32* verb) {
+    verb->end();
     bung_factory.release(verb);
   }
 
