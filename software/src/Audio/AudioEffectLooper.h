@@ -16,17 +16,22 @@ enum LooperState : uint8_t {
     LOOPER_STOP
 };
 
-template <int Channels>
+template <int MaxChannels>
 class AudioEffectLooper : public AudioStream {
 public:
-    AudioEffectLooper() : AudioStream(Channels, inputQueueArray) {}
+    AudioEffectLooper() : AudioStream(MaxChannels, inputQueueArray) {}
 
     ~AudioEffectLooper() {
         end();
     }
 
-    bool begin() {
-        if (buffer) return true;
+    bool begin(int active_channels) {
+        if (active_channels < 1 || active_channels > MaxChannels) return false;
+        if (buffer) {
+            if (channels == active_channels) return true;
+            end();
+        }
+        channels = active_channels;
 
         size_t alloc_bytes = 0;
         if (external_psram_size > 0) {
@@ -46,7 +51,7 @@ public:
             return false;
         }
 
-        max_frames = (uint32_t)(alloc_bytes / (sizeof(int16_t) * Channels));
+        max_frames = (uint32_t)(alloc_bytes / (sizeof(int16_t) * channels));
         clear();
         return true;
     }
@@ -166,8 +171,8 @@ public:
     }
 
     void update() override {
-        audio_block_t* blocks[Channels];
-        for (int ch = 0; ch < Channels; ++ch) {
+        audio_block_t* blocks[MaxChannels];
+        for (int ch = 0; ch < channels; ++ch) {
             blocks[ch] = receiveWritable(ch);
             if (!blocks[ch]) {
                 blocks[ch] = allocate();
@@ -176,7 +181,7 @@ public:
         }
 
         if (!buffer || max_frames == 0) {
-            for (int ch = 0; ch < Channels; ++ch) {
+            for (int ch = 0; ch < channels; ++ch) {
                 if (blocks[ch]) {
                     transmit(blocks[ch], ch);
                     release(blocks[ch]);
@@ -193,9 +198,9 @@ public:
 
         for (int i = 0; i < AUDIO_BLOCK_SAMPLES; ++i) {
             if (state == LOOPER_REC) {
-                for (int ch = 0; ch < Channels; ++ch) {
+                for (int ch = 0; ch < channels; ++ch) {
                     int16_t in_s = blocks[ch] ? blocks[ch]->data[i] : 0;
-                    buffer[rec_pos * Channels + ch] = in_s;
+                    buffer[rec_pos * channels + ch] = in_s;
                     if (blocks[ch]) {
                         blocks[ch]->data[i] = (int16_t)__SSAT((int32_t)(in_s * dry_gain), 16);
                     }
@@ -217,10 +222,10 @@ public:
                 if (idx1 >= loop_frames) idx1 = 0;
                 float frac = play_pos - (float)idx0;
 
-                for (int ch = 0; ch < Channels; ++ch) {
+                for (int ch = 0; ch < channels; ++ch) {
                     int16_t in_s = blocks[ch] ? blocks[ch]->data[i] : 0;
-                    float s0 = (float)buffer[idx0 * Channels + ch];
-                    float s1 = (float)buffer[idx1 * Channels + ch];
+                    float s0 = (float)buffer[idx0 * channels + ch];
+                    float s1 = (float)buffer[idx1 * channels + ch];
                     float loop_s = s0 + frac * (s1 - s0);
 
                     if (state == LOOPER_OVERDUB) {
@@ -228,7 +233,7 @@ public:
                         // Gentle saturation to prevent harsh wrap-around during heavy layering
                         if (written > 32767.0f) written = 32767.0f;
                         else if (written < -32768.0f) written = -32768.0f;
-                        buffer[idx0 * Channels + ch] = (int16_t)written;
+                        buffer[idx0 * channels + ch] = (int16_t)written;
                     }
 
                     if (blocks[ch]) {
@@ -240,7 +245,7 @@ public:
                 play_pos += spd;
             } else {
                 // EMPTY or STOP: pass dry signal through
-                for (int ch = 0; ch < Channels; ++ch) {
+                for (int ch = 0; ch < channels; ++ch) {
                     if (blocks[ch]) {
                         int16_t in_s = blocks[ch]->data[i];
                         blocks[ch]->data[i] = (int16_t)__SSAT((int32_t)(in_s * dry_gain), 16);
@@ -249,7 +254,7 @@ public:
             }
         }
 
-        for (int ch = 0; ch < Channels; ++ch) {
+        for (int ch = 0; ch < channels; ++ch) {
             if (blocks[ch]) {
                 transmit(blocks[ch], ch);
                 release(blocks[ch]);
@@ -265,14 +270,15 @@ private:
         for (uint32_t i = 0; i < fade; ++i) {
             float g = (float)i / (float)fade;
             uint32_t end_idx = loop_frames - 1 - i;
-            for (int ch = 0; ch < Channels; ++ch) {
-                buffer[i * Channels + ch] = (int16_t)((float)buffer[i * Channels + ch] * g);
-                buffer[end_idx * Channels + ch] = (int16_t)((float)buffer[end_idx * Channels + ch] * g);
+            for (int ch = 0; ch < channels; ++ch) {
+                buffer[i * channels + ch] = (int16_t)((float)buffer[i * channels + ch] * g);
+                buffer[end_idx * channels + ch] = (int16_t)((float)buffer[end_idx * channels + ch] * g);
             }
         }
     }
 
-    audio_block_t* inputQueueArray[Channels];
+    audio_block_t* inputQueueArray[MaxChannels];
+    int channels = MaxChannels;
     int16_t* buffer = nullptr;
     uint32_t max_frames = 0;
     uint32_t loop_frames = 0;
