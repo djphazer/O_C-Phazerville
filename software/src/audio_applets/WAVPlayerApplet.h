@@ -133,8 +133,8 @@ public:
         }
 
         if (wavplayer_reload) {
-          FileLoad();
           wavplayer_reload = false;
+          FileLoad();
         }
 
         if (wavplayer_ready && !loop_on)
