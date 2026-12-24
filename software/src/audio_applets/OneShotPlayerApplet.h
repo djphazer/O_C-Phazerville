@@ -279,7 +279,8 @@ public:
     gfxEndCursor(cursor == LEVEL_CV, false, level_cv.InputName());
 
     // Line 4: Trigger input and Mode (y=45)
-    gfxPrint(1, 45, "In");
+    gfxIcon(1, 45, wavplayer.isPlaying() ? PLAY_ICON : STOP_ICON);
+    gfxPrint(11, 45, "In");
     gfxStartCursor();
     gfxPrint(trigger_cv);
     gfxEndCursor(cursor == TRIGGER_INPUT, false, trigger_cv.InputName());
