@@ -65,7 +65,6 @@ public:
         out_a_wait_ticks = 0;
         out_b_high = false;
         out_b_edge_pending = false;
-        gate_thru_popup_tick = 0;
         out_b_hold = false;
         out_b_gap_ticks = 0;
         out_b_pulse_ticks = 0;
@@ -76,12 +75,6 @@ public:
     }
 
     void Controller() {
-        if (cursor == GATE_PASSTHRU &&
-            EditMode() &&
-            HS::get_tick() - gate_thru_popup_tick >=
-                HEMISPHERE_CURSOR_TICKS * 4) {
-            enc_edit[hemisphere].isEditing = false;
-        }
         if (out_b_gap_ticks > 0) {
             --out_b_gap_ticks;
         } else if (out_b_pulse_ticks > 0) {
@@ -282,8 +275,7 @@ public:
     void OnButtonPress() {
         if (cursor == GATE_PASSTHRU) {
             out_b_thru = !out_b_thru;
-            gate_thru_popup_tick = HS::get_tick();
-            enc_edit[hemisphere].isEditing = true;
+            SetTimedLabel(out_b_thru ? "Gate+Thru" : "GateOnly");
             ResetCursor();
         } else {
             CursorToggle();
@@ -393,7 +385,6 @@ private:
     int out_a_wait_ticks; // Positive: cooldown; negative: pending burst edge
     bool out_b_hold;
     bool out_b_thru;
-    uint32_t gate_thru_popup_tick;
     int out_b_gap_ticks;
     int out_b_pulse_ticks;
     bool clocked; // True after the first clock; later clocks set spacing
@@ -501,8 +492,6 @@ private:
             break;
           case GATE_PASSTHRU:
             gfxIcon(19, 31, LEFT_ICON);
-            SetLabel("Gate+Thru");
-            SetAux(false);
             break;
           case DIVISION:
             gfxCursor(37, 39, div_w, 9, "ClkDiv");
