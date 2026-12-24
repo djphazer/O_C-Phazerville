@@ -1742,7 +1742,7 @@ private:
         y = 15;
         for (int i = top; i < QUAD_PRESET_COUNT && i < top + 5; ++i)
         {
-            if (i == preset_id)
+            if (i == (view_state == AUDIO_SETUP ? audio_preset_id : preset_id))
               gfxIcon(8, y, ZAP_ICON);
             else
               gfxPrint(8, y, OC::Strings::capital_letters[i]);
