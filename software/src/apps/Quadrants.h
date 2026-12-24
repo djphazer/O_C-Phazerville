@@ -425,6 +425,7 @@ public:
     }
     FLASHMEM void load_audio(int id) {
         audio_preset_id = id;
+        queued_preset = -1;
         audio_app.LoadPreset(id);
         PokePopup(PRESET_POPUP, OC::Strings::capital_letters[id]);
     }
@@ -889,7 +890,10 @@ public:
         HEM_SIDE slot = HEM_SIDE(view_slot[h]*2 + h);
 
         if (config_page > HIDE_CONFIG || preset_cursor) {
+          const bool audio_preset_menu = view_state == AUDIO_SETUP && preset_cursor;
           ConfigButtonPush(h);
+          if (audio_preset_menu && !preset_cursor && config_page == HIDE_CONFIG)
+            event.IgnoreRelease();
           return;
         }
         if (view_state == AUDIO_SETUP) {
@@ -1470,7 +1474,7 @@ private:
 
             preset_cursor = 0; // deactivate preset selection
             config_page = HIDE_CONFIG;
-            if (view_state != AUDIO_SETUP || config_cursor != LOAD_PRESET)
+            if (view_state != AUDIO_SETUP)
                 view_state = APPLETS;
             isEditing = false;
             return;
