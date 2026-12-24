@@ -56,6 +56,7 @@ public:
   }
   void Unload() {
     wavplayer.close();
+    ReportLoadError(newdigate::PlaybackLoadError::None);
     wavplayer_ready = false;
     wavplayer_reload = true;
     wavplayer_playtrig = false;
@@ -92,13 +93,14 @@ public:
 
     start_beat_mod = constrain(start_beat + start_beat_cv.SemitoneIn(), 0, 999);
 
-    if (HS::clock_m.EndOfBeat() && FileIsPlaying()) {
+    if (HS::clock_m.EndOfBeat()) {
       if (loop_length && loop_on) {
         if (++loop_count >= loop_length)
           retrig = true;
       }
 
-      sync_trig = true;
+      if (FileIsPlaying())
+        sync_trig = true;
     }
 
     if (playstop_retrig && playstop_cv.Clock()) {
@@ -180,57 +182,61 @@ public:
     gfxPrintfn(1, y, 0, "%03u", file_select_mod);
     gfxEndCursor(cursor == FILE_NUM, "FileSel");
 
-    gfxStartCursor(20, y-1);
+    if (wavplayer_ready && !wavplayer_reload)
+      gfxFrame(20, y+5, 2, 2);
+
+    gfxStartCursor(25, y-1);
     gfxPrint(file_select_cv);
     gfxEndCursor(cursor == FILE_NUM_CV, false, file_select_cv.InputName(), "FileCV");
 
-    if (file_select_sh) gfxIcon(30, y-1, LINK_ICON);
-    if (cursor == FILE_SH) {
-      gfxFrame(29, y-2, 10, 10, true);
-      gfxIcon(30, y+7, UP_BTN_ICON, true);
-    }
+    if (file_select_sh) gfxIcon(39, y-1, LINK_ICON);
+    if (cursor == FILE_SH)
+      gfxFrame(38, y-2, 10, 10, true);
 
-    // Play trigger input
-    gfxStartCursor(40, y-1);
-    gfxPrint(playstop_cv);
-    gfxEndCursor(cursor == PLAYSTOP_GATE_CV, false, playstop_cv.InputName(), "PlayTrig");
-
-    gfxIcon(50, y-1, playstop_retrig ? TR_ICON : OPEN_ICON);
-    if (PLAYSTOP_RETRIG == cursor) gfxIcon(50, y+7, UP_BTN_ICON, true);
+    gfxIcon(53, y-1, playstop_retrig ? TR_ICON : OPEN_ICON);
 
     y += 10;
-    // filter mod
-    gfxStartCursor(56, y);
-    gfxPrint(djfilter_cv);
-    gfxEndCursor(cursor == FILTER_CV, false, djfilter_cv.InputName(), "FilterCV");
-
-    if (cursor == FILTER_PARAM) {
-      if (EditMode()) {
-        SetLabel("Filter");
-        const int x = 45;
-        gfxClear(x, y, 18, 10);
-        if (djfilter > 0) gfxPrint(x, y, "HPF");
-        else if (djfilter < 0) gfxPrint(x, y, "LPF");
-        else gfxPrint(x+6, y, "X");
-      } else {
-        gfxIcon(45, y, RIGHT_ICON, true);
-        gfxIcon(52, y, (filter_on) ? SLEW_ICON : PhzIcons::tuner, true);
-      }
-    }
 
     gfxIcon(1, y, FileIsPlaying() ? PLAY_ICON : STOP_ICON);
 
-    if (wavplayer_ready)
-      gfxPrint(10, y, GetFileBPM());
-    else
-      gfxPrint(10, y, "(--)");
+    if (wavplayer_ready) {
+      const uint16_t bpm = GetFileBPM();
+      if (bpm > 9999) gfxPrint(20, y, "10k+");
+      else gfxPrint(20, y, bpm);
+    } else
+      gfxPrint(20, y, "(--)");
 
-    // filter meter at the top
+    gfxStartCursor(10, y);
+    gfxPrint(playstop_cv);
+    if (!playstop_cv.enabled())
+      gfxPixel(gfxGetPrintPosX() - 1, y + 4);
+    gfxEndCursor(cursor == PLAYSTOP_GATE_CV, false, playstop_cv.InputName(), "PlayTrig");
+
+    if (cursor == FILTER_PARAM && EditMode()) {
+      gfxClear(45, y, 18, 10);
+      gfxStartCursor(45, y);
+      gfxPrint(djfilter > 0 ? "HPF" : djfilter < 0 ? "LPF" : " X ");
+      gfxEndCursor(true, true, nullptr, "Filter");
+    } else {
+      gfxStartCursor(45, y);
+      gfxPrintIcon(filter_on ? SLEW_ICON : PhzIcons::tuner);
+      gfxEndCursor(cursor == FILTER_PARAM, true, nullptr, "Filter");
+
+      gfxStartCursor(56, y);
+      gfxPrint(djfilter_cv);
+      gfxEndCursor(cursor == FILTER_CV, false, djfilter_cv.InputName(), "FilterCV");
+    }
+
     if (filter_on) {
       const int w = abs(djfilter_mod);
-      const int x = (djfilter_mod<0)?(63 - w):0;
-      gfxInvert(x, y-3, w, 4);
+      const int x = (djfilter_mod < 0) ? (63 - w) : 0;
+      gfxInvert(x, y-2, w, 2);
     }
+
+    if (cursor == FILE_SH)
+      gfxIcon(39, y-3, UP_BTN_ICON, true);
+    if (cursor == PLAYSTOP_RETRIG)
+      gfxIcon(53, y-3, UP_BTN_ICON, true);
 
     y += 10;
     if (FileIsPlaying()) {
@@ -251,52 +257,51 @@ public:
       gfxStartCursor();
       graphics.printf("%3ddB", level);
       gfxEndCursor(cursor == LEVEL, "Gain");
-      gfxStartCursor();
+      gfxStartCursor(56, y);
       gfxPrint(level_cv);
       gfxEndCursor(cursor == LEVEL_CV, false, level_cv.InputName(), "Gain CV");
 
       y += 10;
-      if (tempo_sync) {
-        gfxPrint(1, y, "Sync:");
-      } else {
-        gfxPrint(1, y, "Rate:");
-      }
+      gfxPrint(1, y, tempo_sync ? "Sync:" : "Rate:");
       gfxStartCursor();
-      graphics.printf("%3d%%", playrate);
-      gfxEndCursor(cursor == PLAYRATE, true);
-      gfxStartCursor();
+      graphics.printf("%4d", playrate);
+      gfxEndCursor(cursor == PLAYRATE, true, nullptr, "PlayRate");
+      gfxStartCursor(56, y);
       gfxPrint(playrate_cv);
       gfxEndCursor(cursor == PLAYRATE_CV, false, playrate_cv.InputName(), "Rate CV");
     } else { // if (cursor >= START_BEAT)
       gfxIcon(1, y, PULSES_ICON);
       gfxStartCursor(11, y);
-      graphics.printf("%3u", ((cursor==START_BEAT && EditMode())?start_beat:start_beat_mod) + 1);
+      graphics.printf("%4u", ((cursor == START_BEAT && EditMode()) ? start_beat : start_beat_mod) + 1);
       gfxEndCursor(cursor == START_BEAT, "StartBeat");
-      if (start_beat_mod != start_beat) gfxIcon(30, y, CV_ICON);
+      if (start_beat_cv.enabled() &&
+          !(cursor == START_BEAT && EditMode()) &&
+          start_beat_mod != start_beat)
+        gfxIcon(37, y, CV_ICON);
 
-      gfxStartCursor(40, y);
+      gfxStartCursor(56, y);
       gfxPrint(start_beat_cv);
       gfxEndCursor(cursor == START_BEAT_CV, false, start_beat_cv.InputName(), "Start CV");
 
       y += 10;
       gfxIcon(1, y, LOOP_ICON);
-      gfxStartCursor(10, y);
-      graphics.printf("%2u", loop_length);
+      gfxStartCursor(11, y);
+      graphics.printf("%4u", loop_length);
       gfxEndCursor(cursor == LOOP_LENGTH, "LoopBeats");
 
-      gfxIcon(50, y, loop_on ? CHECK_ON_ICON : CHECK_OFF_ICON);
+      gfxIcon(56, y, loop_on ? CHECK_ON_ICON : CHECK_OFF_ICON);
       if (cursor == LOOP_ENABLE)
-        gfxIcon(42, y, RIGHT_ICON, true);
+        gfxIcon(47, y, RIGHT_ICON, true);
     }
 
     gfxDisplayInputMapEditor();
   }
 
   void AuxButton() {
-    if (FILTER_PARAM == cursor) {
+    if (EditMode() && cursor == FILTER_PARAM) {
       filter_on = !filter_on;
       SetTimedLabel(filter_on ? "Filt On" : "Filt Off");
-    } else if (PLAYRATE == cursor) {
+    } else if (EditMode() && cursor == PLAYRATE) {
       tempo_sync ^= 1;
       SetTimedLabel(tempo_sync ? "Sync On" : "Sync Off");
     } else {
@@ -325,8 +330,12 @@ public:
     } else if (FILE_SH == cursor) {
       file_select_sh = !file_select_sh;
       SetTimedLabel(file_select_sh ? "File S&H" : "File Live");
-    } else
+    } else {
       CursorToggle();
+      if (cursor == FILE_NUM && EditMode() &&
+          load_error_label && !wavplayer_reload)
+        SetTimedLabel(load_error_label);
+    }
   };
   void OnEncoderMove(int direction) {
     if (!EditMode()) {
@@ -414,8 +423,8 @@ private:
     FILE_NUM,
     FILE_NUM_CV,
     FILE_SH,
-    PLAYSTOP_GATE_CV,
     PLAYSTOP_RETRIG,
+    PLAYSTOP_GATE_CV,
     FILTER_PARAM,
     FILTER_CV,
     LEVEL,
@@ -463,6 +472,16 @@ private:
   bool wavplayer_playtrig = false;
   volatile bool stop_requested = false;
   bool wavplayer_ready = false;
+  const char* load_error_label = nullptr;
+
+  void ReportLoadError(newdigate::PlaybackLoadError error) {
+    const char* label = newdigate::playbackLoadErrorLabel(error);
+    if (label == load_error_label) return;
+    if (label) SetTimedLabel(label);
+    else if (enc_edit[hemisphere].timed_label == load_error_label)
+      ClearTimedLabel();
+    load_error_label = label;
+  }
   uint16_t wavplayer_select = 1;
   uint16_t start_beat = 0;
   uint16_t start_beat_mod = 0;
@@ -486,7 +505,10 @@ private:
     loop_on = false;
     loop_count = 0;
     wavplayer.setPlayStart(play_start_sample);
+    // A new file selection may fail with the same error as the last one.
+    ReportLoadError(newdigate::PlaybackLoadError::None);
     wavplayer_ready = wavplayer.playWav(filename);
+    ReportLoadError(wavplayer.getLoadError());
   }
   void StartPlaying() {
     wavplayer_playtrig = true;

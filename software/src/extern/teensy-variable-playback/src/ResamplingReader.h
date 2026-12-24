@@ -5,6 +5,8 @@
 #include <cstdint>
 #include "loop_type.h"
 #include "PlaybackMemory.h"
+#include "PlaybackLoadError.h"
+#include <type_traits>
 #include "interpolation.h"
 #include "waveheaderparser.h"
 
@@ -106,14 +108,20 @@ public:
         return result;
     }
 
+    PlaybackLoadError getLoadError() const { return _loadError; }
+
     bool play(const char *filename, bool isWave, uint16_t numChannelsIfRaw = 0, bool startPaused = true)
     {
         close();
+        _loadError = PlaybackLoadError::NoRam;
 
         if (!isWave) // if raw file, then hardcode the numChannels as per the parameter
             setNumChannels(numChannelsIfRaw);
 
-        if (!filename) return false;
+        if (!filename) {
+            _loadError = PlaybackLoadError::NoFile;
+            return false;
+        }
         const size_t bytes = strlen(filename) + 1;
         if (!playbackRAM2Available(bytes)) return false;
         _filename = new (std::nothrow) char[bytes];
@@ -123,6 +131,7 @@ public:
         TFile file = open(_filename);
 		
         if (!file) {
+            _loadError = PlaybackLoadError::NoFile;
             //Serial.printf("Not able to open file: %s\n", _filename);
             if (_filename) delete [] _filename;
             _filename = nullptr;
@@ -131,30 +140,47 @@ public:
 
         _tempo_bpm = 0.0;
         _file_size = file.size();
+        auto fail = [&](PlaybackLoadError error) {
+            file.close();
+            close();
+            _loadError = error;
+            return false;
+        };
+
+        // Past EOF means an incomplete WAV; a failed read within the file is I/O.
+        auto readHeaderAt = [&](uint32_t offset, char* buf, size_t count) {
+            if (offset > _file_size || count > _file_size - offset)
+                return PlaybackLoadError::BadWav;
+            if constexpr (std::is_void<decltype(file.seek(offset))>::value) {
+                file.seek(offset);
+            } else if (!file.seek(offset)) {
+                return PlaybackLoadError::FileIO;
+            }
+            return file.read(buf, count) == int(count)
+                ? PlaybackLoadError::None : PlaybackLoadError::FileIO;
+        };
+
         if (isWave) {
             wav_header wav_header;
             wav_data_header data_header;
 
             // first 12 bytes should be "RIFF", size, "WAVE"
             char buffer[32];
-            size_t bytesRead = file.read(buffer, 12);
-            if (bytesRead < 12) {
-                //Serial.println("premature EOF!");
-                close();
-                return false;
-            }
-            if ( !WaveHeaderParser::readWaveHeaderFromBuffer((const char *) buffer, wav_header) ) {
-                close();
-                return false;
-            }
+            auto error = readHeaderAt(0, buffer, 12);
+            if (error != PlaybackLoadError::None) return fail(error);
+            if (!WaveHeaderParser::readWaveHeaderFromBuffer(buffer, wav_header))
+                return fail(PlaybackLoadError::BadWav);
 
             // read in next chunk header
-            bytesRead = file.read(buffer, 8);
-            if (bytesRead != 8) return false;
+            error = readHeaderAt(12, buffer, 8);
+            if (error != PlaybackLoadError::None) return fail(error);
+            int bytesRead;
 
             unsigned dataChunkOffset = 12, chunkSize = 0;
             while (!WaveHeaderParser::readChunk((unsigned char *)buffer, 0, chunkSize))
             {
+                if (chunkSize < 8 || chunkSize > _file_size - dataChunkOffset)
+                    return fail(PlaybackLoadError::BadWav);
                 if (   buffer[0] == 'f'
                     && buffer[1] == 'm'
                     && buffer[2] == 't'
@@ -162,13 +188,13 @@ public:
                 {
                   //Serial.printf("Found 'fmt ' chunk!");
                   // found the format header, need 16 more bytes
-                  bytesRead = file.read(buffer+8, 16);
-                  WaveHeaderParser::parseFormatChunk(buffer, wav_header);
-
-                  if (wav_header.bit_depth != 16) {
-                      //Serial.printf("Needs 16 bit audio! Aborting.... (got %d)", wav_header.bit_depth);
-                      return false;
-                  }
+                  if (chunkSize < 24) return fail(PlaybackLoadError::BadWav);
+                  error = readHeaderAt(dataChunkOffset + 8, buffer + 8, 16);
+                  if (error != PlaybackLoadError::None) return fail(error);
+                  if (!WaveHeaderParser::parseFormatChunk(buffer, wav_header) ||
+                      wav_header.bit_depth != 16 ||
+                      (wav_header.audio_format != 1 && wav_header.audio_format != 0xfffe))
+                      return fail(PlaybackLoadError::BadWav);
                   setNumChannels(wav_header.num_channels);
                   _file_sample_rate = wav_header.sample_rate;
                 } else if (
@@ -204,11 +230,12 @@ public:
                 dataChunkOffset += chunkSize; // includes 8-byte header size
 
                 // read in next chunk header
-                file.seek(dataChunkOffset);
-                bytesRead = file.read(buffer, 8);
-                if (bytesRead != 8) return false;
+                error = readHeaderAt(dataChunkOffset, buffer, 8);
+                if (error != PlaybackLoadError::None) return fail(error);
             }
             //Serial.printf("Found 'data' chunk at %u, size: %u bytes", dataChunkOffset, chunkSize);
+            if (!wav_header.num_channels || !wav_header.sample_rate)
+                return fail(PlaybackLoadError::BadWav);
 
             if (!_tempo_bpm) {
               // check for metadata after the data chunk
@@ -239,59 +266,45 @@ public:
             }
 
             // jump back to data chunk
-            file.seek(dataChunkOffset);
-            bytesRead = file.read(buffer, 8);
-            if (bytesRead != 8) return false;
+            error = readHeaderAt(dataChunkOffset, buffer, 8);
+            if (error != PlaybackLoadError::None) return fail(error);
 
-            if (!WaveHeaderParser::readDataHeader((unsigned char *)buffer, 0, data_header)) {
-                //Serial.println("Not able to read header! Aborting...");
-                return false;
-            }
+            if (!WaveHeaderParser::readDataHeader((unsigned char *)buffer, 0, data_header))
+                return fail(PlaybackLoadError::BadWav);
 
             _header_offset = (8 + dataChunkOffset) / 2;
             _file_samples = ((data_header.data_bytes) / 2);
         } else
             _file_samples = _file_size / 2;
 
-        if (_file_size <= _header_offset * sizeof(int16_t)) {
-            file.close();
-            _play_state = STOPPED;
-            if (_filename) delete [] _filename;
-            _filename =  nullptr;
-            //Serial.printf("Wave file contains no samples: %s\n", filename);
-            return false;
-        }
+        if (_file_size <= _header_offset * sizeof(int16_t))
+            return fail(PlaybackLoadError::BadWav);
 
         if (_numChannels <= 0 || _numChannels > int(MAX_CHANNELS) ||
-            _file_sample_rate <= 0) {
-            close();
-            return false;
-        }
+            _file_sample_rate <= 0)
+            return fail(PlaybackLoadError::BadWav);
         const uint32_t availableWords = _file_size / 2 - _header_offset;
         if (_file_samples > availableWords) _file_samples = availableWords;
         _file_samples /= _numChannels;
-        if (!_file_samples) {
-            close();
-            return false;
-        }
+        if (!_file_samples)
+            return fail(PlaybackLoadError::BadWav);
         _loop_start = 0;
         _loop_finish = _file_samples;
 
         _sourceBuffer = createSourceBuffer(file);
-        if (!_sourceBuffer) {
-            file.close();
-            close();
-            return false;
-        }
+        if (!_sourceBuffer)
+            return fail(PlaybackLoadError::NoRam);
         setLoopType(_loopType);
         setLoopStart(/*_samples_to_start*/(_loop_start));
         setLoopFinish(/*_samples_to_start*/(_loop_finish));
         reset(); // sets _bufferPosition1 ready for playback
         if (_play_state != PAUSED) {
+            _loadError = _sourceBuffer->getPreloadError();
             close();
             return false;
         }
 
+        _loadError = PlaybackLoadError::None;
         _play_state = startPaused ? PAUSED : PLAYING;
         return true;
     }
@@ -973,6 +986,7 @@ public:
 
 protected:
     volatile PlayState _play_state = STOPPED;
+    PlaybackLoadError _loadError = PlaybackLoadError::None;
 
     uint32_t _file_size = 0;
     uint32_t _header_offset = 0; // == (header size in bytes ) / 2

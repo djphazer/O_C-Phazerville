@@ -58,6 +58,7 @@ public:
     env_stage = ENV_IDLE;
     env_level = 0.0f;
     wavplayer.close();
+    ReportLoadError(newdigate::PlaybackLoadError::None);
     wavplayer_ready = false;
     sample_starting = false;
     sample_reload = true;
@@ -187,6 +188,7 @@ public:
 
     // Handle folder changes
     if (folder_changed) {
+      ReportLoadError(newdigate::PlaybackLoadError::None);
       ScanFolder();
       folder_changed = false;
       sample_reload = true;
@@ -209,7 +211,10 @@ public:
     if (request == REQUEST_STOP) wavplayer.stop();
 
     if (folder_file_count == 0) {
-      if (request == REQUEST_PLAY && wavplayer.isPlaying()) wavplayer.stop();
+      if (request == REQUEST_PLAY) {
+        ReportLoadError(newdigate::PlaybackLoadError::NoFile);
+        if (wavplayer.isPlaying()) wavplayer.stop();
+      }
       wavplayer_ready = false;
     } else {
       const int index = constrain(int(sample_index_mod), 0, int(folder_file_count) - 1);
@@ -328,6 +333,11 @@ public:
       return;
 
     CursorToggle();
+    if (cursor == SAMPLE_NUM && EditMode() &&
+        load_error_label && !folder_changed &&
+        (folder_file_count == 0 ||
+         (!sample_reload && loaded_sample_index == sample_index_mod)))
+      SetTimedLabel(load_error_label);
   }
 
   void OnEncoderMove(int direction) {
@@ -462,6 +472,16 @@ private:
   volatile bool sample_starting = false;
   volatile float playback_rate = 1.0f;
   bool wavplayer_ready = false;
+  const char* load_error_label = nullptr;
+
+  void ReportLoadError(newdigate::PlaybackLoadError error) {
+    const char* label = newdigate::playbackLoadErrorLabel(error);
+    if (label == load_error_label) return;
+    if (label) SetTimedLabel(label);
+    else if (enc_edit[hemisphere].timed_label == load_error_label)
+      ClearTimedLabel();
+    load_error_label = label;
+  }
   char loaded_filename[256] = {};
   bool folder_exists = false;
   uint16_t folder_file_count = 0;
@@ -567,6 +587,8 @@ private:
   }
 
   void LoadSample(int index) {
+    if (loaded_sample_index != index)
+      ReportLoadError(newdigate::PlaybackLoadError::None);
     filename_scroll_active = false;
     loaded_filename[0] = '\0';
     wavplayer_ready = false;
@@ -584,6 +606,7 @@ private:
 
     File dir = SD.open(folder_path);
     if (!dir) {
+      ReportLoadError(newdigate::PlaybackLoadError::NoFile);
       wavplayer_ready = false;
       return;
     }
@@ -618,6 +641,7 @@ private:
 
     if (found) {
       wavplayer_ready = wavplayer.playWav(filepath);
+      ReportLoadError(wavplayer.getLoadError());
       if (wavplayer_ready) {
         const char* name = strrchr(filepath, '/') + 1;
         const size_t len = strlen(name) - 4;
@@ -626,6 +650,7 @@ private:
                  "%.*s", int(shown), name);
       }
     } else {
+      ReportLoadError(newdigate::PlaybackLoadError::NoFile);
       wavplayer_ready = false;
     }
   }

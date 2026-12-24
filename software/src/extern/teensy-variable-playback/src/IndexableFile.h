@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <array>
 #include "PlaybackMemory.h"
+#include "PlaybackLoadError.h"
 #include <algorithm> // to get std::reverse
 #include <new>
 #include <type_traits>
@@ -385,7 +386,9 @@ public:
 
         const size_t capacity = BUFFER_SIZE * element_size;
         const int bytesRead = _file.read(buf->buffer, capacity);
-        if (bytesRead <= 0 || size_t(bytesRead) > capacity) return 0;
+        const size_t expected = fileSize - seekPos < capacity
+            ? size_t(fileSize - seekPos) : capacity;
+        if (bytesRead <= 0 || size_t(bytesRead) != expected) return 0;
 
         intEnabled = NVIC_IS_ENABLED(IRQ_SOFTWARE) != 0;
         AudioNoInterrupts();
@@ -426,7 +429,10 @@ public:
             }
         }
         const uint32_t count = _buffer_count < desired ? _buffer_count : desired;
-        if (!count) return 0;
+        if (!count) {
+            if (allocate) _preloadError = PlaybackLoadError::NoRam;
+            return 0;
+        }
 
         const uint32_t behind = (count - 1) / 3;
         const uint32_t left = forwards ? behind : count - 1 - behind;
@@ -469,10 +475,13 @@ public:
 						 bool bufInPSRAM,		//!< true if we want to use PSRAM to buffer audio
 						 bool forwards = true) 	//!< true if playback is forwards (at the start)
 	{
+        _preloadError = PlaybackLoadError::FileIO;
         if (_loop_type == looptype_none) {
             if (i < 0) return 0;
             prevPlaybackRate = forwards ? 1.0f : -1.0f;
-            return fillWindow(uint32_t(i), forwards, true, bufInPSRAM);
+            const size_t total = fillWindow(uint32_t(i), forwards, true, bufInPSRAM);
+            if (total) _preloadError = PlaybackLoadError::None;
+            return total;
         }
         size_t total = 0, loaded;
 
@@ -481,7 +490,10 @@ public:
                 break;
 
             auto* buf = bufn < _buffer_count ? _buffers[bufn] : addBuffer(bufInPSRAM);
-            if (!buf) break;
+            if (!buf) {
+                if (!total) _preloadError = PlaybackLoadError::NoRam;
+                break;
+            }
 
             loaded = loadBuffer(buf, i);
             if (!loaded) return 0;
@@ -495,6 +507,7 @@ public:
             else
                 break;
         }
+        if (total) _preloadError = PlaybackLoadError::None;
         return total;
     }
 	
@@ -506,6 +519,8 @@ public:
 	 
 	 Note that the index is independent of the channel count.
 	*/
+    PlaybackLoadError getPreloadError() const { return _preloadError; }
+
 	int16_t zero = 0;
     int16_t &operator[](int i) {
         int32_t indexFor_i = i >> buffer_to_index_shift;
@@ -555,6 +570,7 @@ protected:
     std::array<indexedbuffer, MAX_NUM_BUFFERS> _buffer_storage{};
     std::array<indexedbuffer*, MAX_NUM_BUFFERS> _buffers{};
     size_t _buffer_count = 0;
+    PlaybackLoadError _preloadError = PlaybackLoadError::FileIO;
 
 	// search vector of buffers for the one with a 
 	// specific sample (set) in it.

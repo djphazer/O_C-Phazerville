@@ -4,6 +4,7 @@
 #include "Arduino.h"
 #include "Audio.h"
 #include "loop_type.h"
+#include "PlaybackLoadError.h"
 #include "AudioEventResponder.h"
 
 extern void readerClose(void);
@@ -63,6 +64,10 @@ class AudioPlayResmp : public AudioStream, public newdigate::AudioEventResponder
             bool result = reader->play(filename, false, numChannels);
 			enableResponse();
 			return result;
+        }
+
+        newdigate::PlaybackLoadError getLoadError() const {
+            return reader->getLoadError();
         }
 
         bool playWav(const char *filename)
