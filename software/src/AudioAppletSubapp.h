@@ -731,10 +731,9 @@ private:
   int peak_width(HEM_SIDE side, int slot) {
     AudioAnalyzePeakF32& p = peaks[side][slot];
     float& db = lpf_peak_db[side][slot];
-    if (p.available()) {
-      ONE_POLE(db, scalarToDb(p.read()), 0.25f);
-      if (db < -48.0f) db = -48.0f;
-    }
+    const float target = p.available() ? scalarToDb(p.read()) : -48.0f;
+    ONE_POLE(db, target, 0.25f);
+    if (db < -48.0f) db = -48.0f;
     return static_cast<int>((db + 48.0f) / 48.0f * 64);
   }
   FLASHMEM void draw_peak(HEM_SIDE side, int slot, int y = -1) {
