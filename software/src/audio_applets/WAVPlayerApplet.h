@@ -148,6 +148,8 @@ public:
 
         if (syncloopstart && go_time) {
           ToggleLoop();
+          if (cursor == LOOP_ENABLE)
+            SetTimedLabel(loop_on ? "Loop On" : "Loop Off");
           syncloopstart = false;
           retrig = false;
         }
@@ -293,8 +295,10 @@ public:
   void AuxButton() {
     if (FILTER_PARAM == cursor) {
       filter_on = !filter_on;
+      SetTimedLabel(filter_on ? "Filt On" : "Filt Off");
     } else if (PLAYRATE == cursor) {
       tempo_sync ^= 1;
+      SetTimedLabel(tempo_sync ? "Sync On" : "Sync Off");
     } else {
       if (file_select_sh) SampleFileSelect(false);
       ToggleFilePlayer();
@@ -314,10 +318,13 @@ public:
     if (LOOP_ENABLE == cursor) {
       syncloopstart = true;
       go_time = false;
+      SetTimedLabel("Loop Wait");
     } else if (PLAYSTOP_RETRIG == cursor) {
       playstop_retrig = !playstop_retrig;
+      SetTimedLabel(playstop_retrig ? "Retrig" : "Play/Stop");
     } else if (FILE_SH == cursor) {
       file_select_sh = !file_select_sh;
+      SetTimedLabel(file_select_sh ? "File S&H" : "File Live");
     } else
       CursorToggle();
   };
@@ -326,6 +333,7 @@ public:
       MoveCursor(cursor, direction, NUM_PARAMS - 1);
       return;
     }
+    ClearTimedLabel();
     if(EditSelectedInputMap(direction)) return;
     switch (cursor) {
       case FILE_NUM:
@@ -390,7 +398,7 @@ public:
     UnpackPackables(data[2], start_beat, start_beat_cv, playstop_cv);
     UnpackPackables(data[3], wavplayer_select, file_select_cv, file_select_sh, playstop_retrig);
     if (playrate == 0) playrate = old_playrate;
-    if (old_playrate) tempo_sync = true;
+    tempo_sync = (old_playrate != 0);
     if (loop_length == 0) loop_length = 8;
     if (dummy) playstop_cv.Unpack(dummy);
 
