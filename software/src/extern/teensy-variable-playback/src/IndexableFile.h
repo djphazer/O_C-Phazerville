@@ -220,8 +220,15 @@ public:
 			}
 			nextIdx <<= buffer_to_index_shift;
 			
-			if (doLoad)
-				loadBuffer(reload, nextIdx);
+			if (doLoad) {
+                // An exact EOF boundary is not a failed SD read.
+                if (uint64_t(nextIdx) * element_size >= _file.size())
+                    break;
+                // Keep the old index and queue position on failure so the
+                // next reload can retry the same block.
+                if (!loadBuffer(reload, nextIdx))
+                    break;
+            }
 
 //			if (nopBuffer != bufferAction) // do stuff to buffer ordering
 			{
@@ -265,7 +272,7 @@ public:
 		bool intEnabled = NVIC_IS_ENABLED(IRQ_SOFTWARE) != 0; 
 		AudioNoInterrupts(); // ===============================================
 		for (size_t n = 0; n < _buffer_count; ++n)
-			_buffers[n]->status = loaded;
+			_buffers[n]->status = _buffers[n]->buffer_size > 0 ? loaded : unused;
 		if (intEnabled)
 			AudioInterrupts(); // ===============================================
 	}
@@ -540,7 +547,7 @@ public:
 
     void close() {
 		// close file if open
-        if (_file.available()) {
+        if (_file) {
             _file.close();
         }
 
@@ -555,7 +562,7 @@ public:
 	
 	void setLoopType(loop_type l) { _loop_type = l; }
     void setLoopStart(uint32_t l) { _loop_start_blocks = l >> buffer_to_index_shift; }
-    void setLoopFinish(uint32_t l) { _loop_finish_blocks = l >> buffer_to_index_shift; }
+    void setLoopFinish(uint32_t l) { _loop_finish_blocks = (l ? l - 1 : 0) >> buffer_to_index_shift; }
 
 protected:
     TFile _file;
