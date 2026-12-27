@@ -85,6 +85,9 @@ struct EncoderEditor {
   bool isEditing;
   bool aux_action = false;
   const char* label;
+  const char* timed_label = nullptr;
+  uint32_t timed_label_ms = 0;
+  uint32_t timed_label_duration_ms = 0;
 };
 
 static constexpr bool ALWAYS_SHOW_ICONS = false;
@@ -168,11 +171,25 @@ public:
     bool CursorBlink() const { return (cursor_countdown[hemisphere] > 0); }
     void ResetCursor() { cursor_countdown[hemisphere] = HEMISPHERE_CURSOR_TICKS; }
 
+    // Use long-lived text, up to 9 characters.
+    void SetTimedLabel(const char* str, uint32_t duration_ms = 1000u) const {
+      auto& editor = enc_edit[hemisphere];
+      editor.timed_label_ms = millis();
+      editor.timed_label_duration_ms = duration_ms;
+      editor.timed_label = str;
+    }
+
+    void ClearTimedLabel() const {
+      enc_edit[hemisphere].timed_label = nullptr;
+    }
+
     void CursorToggle() {
+      ClearTimedLabel();
       enc_edit[hemisphere].isEditing ^= 1;
       ResetCursor();
     }
     void CancelEdit() {
+      ClearTimedLabel();
       enc_edit[hemisphere].isEditing = false;
       ClearEditInputMap();
     }
@@ -184,6 +201,7 @@ public:
 
     template<typename T>
     void MoveCursor(T &cursor, int direction, int max) {
+        ClearTimedLabel();
         cursor += direction;
         if (cursor_wrap) {
             if (cursor < 0) cursor = max;

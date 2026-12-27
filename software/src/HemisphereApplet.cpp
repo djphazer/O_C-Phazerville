@@ -362,7 +362,16 @@ void HemisphereApplet::gfxHeader(int y) const {
 }
 void HemisphereApplet::gfxHeader(const char *str, const uint8_t *icon, int y, bool underline) const {
   if (IsEditingInputMap()) return;
-  if (EditMode()) {
+
+  auto& editor = enc_edit[hemisphere];
+  if (editor.timed_label &&
+      uint32_t(millis() - editor.timed_label_ms) >= editor.timed_label_duration_ms)
+    ClearTimedLabel();
+
+  if (editor.timed_label) {
+    str = editor.timed_label;
+    icon = nullptr;
+  } else if (EditMode()) {
     gfxParamHeader();
     return;
   }

@@ -21,6 +21,7 @@
  */
 
 #include <TeensyVariablePlayback.h>
+#include <atomic>
 
 class OneShotPlayerApplet : public HemisphereAudioAppletF32 {
 public:
@@ -32,14 +33,15 @@ public:
     // Setup audio connections
     for (int i = 0; i < Channels(); i++) {
       // Input passthrough
-      PatchCable(InputStream(), i, mixer[i], 1);
+      PatchCableF32(InputF32(), i, mixer[i], 1);
       mixer[i].gain(1, 1.0);
 
-      // Sample playback direct to mixer
-      PatchCable(wavplayer, i, mixer[i], 0);
+      // Convert sample playback to F32
+      PatchCable(wavplayer, i, converter, i);
+      PatchCableF32(converter, i, mixer[i], 0);
 
       // Output
-      PatchCable(mixer[i], 0, OutputStream(), i);
+      PatchCableF32(mixer[i], 0, OutputF32(), i);
     }
 
     // Initialize SD card player
@@ -52,7 +54,17 @@ public:
   }
 
   void Unload() {
-    wavplayer.stop();
+    playback_request.store(REQUEST_NONE);
+    env_stage = ENV_IDLE;
+    env_level = 0.0f;
+    wavplayer.close();
+    ReportLoadError(newdigate::PlaybackLoadError::None);
+    wavplayer_ready = false;
+    sample_starting = false;
+    sample_reload = true;
+    loaded_sample_index = -1;
+    loaded_filename[0] = '\0';
+    filename_scroll_active = false;
     AllowRestart();
   }
 
@@ -68,7 +80,7 @@ public:
     if (trig_mode == TRIG_MODE_TRIGGER) {
       // Trigger mode: on rising edge, play entire sample with attack envelope
       if (trig) {
-        sample_playtrig = true;
+        playback_request.store(REQUEST_PLAY);
         env_level = 0.0f;  // Start attack from zero
         env_stage = ENV_ATTACK;
         // If attack is 0, jump straight to sustain
@@ -81,7 +93,7 @@ public:
       // Gate mode: play while gate high, release when gate goes low
       if (trig) {
         // Rising edge - start playback with attack
-        sample_playtrig = true;
+        playback_request.store(REQUEST_PLAY);
         env_level = 0.0f;  // Start attack from zero
         env_stage = ENV_ATTACK;
         if (attack == 0) {
@@ -121,7 +133,7 @@ public:
           env_stage = ENV_RELEASE;
         }
         // When sample finishes, go idle
-        if (!sample_playtrig && !wavplayer.isPlaying()) {
+        if (!sample_starting && playback_request.load() != REQUEST_PLAY && !wavplayer.isPlaying()) {
           env_stage = ENV_IDLE;
           env_level = 0.0f;
         }
@@ -134,17 +146,13 @@ public:
           if (env_level <= 0.0f) {
             env_level = 0.0f;
             env_stage = ENV_IDLE;
-            // Stop playback when release completes
-            if (wavplayer.isPlaying()) {
-              wavplayer.stop();
-            }
+            // SD buffer resets must run outside the control interrupt.
+            playback_request.store(REQUEST_STOP);
           }
         } else {
           env_level = 0.0f;
           env_stage = ENV_IDLE;
-          if (wavplayer.isPlaying()) {
-            wavplayer.stop();
-          }
+          playback_request.store(REQUEST_STOP);
         }
         break;
 
@@ -163,9 +171,9 @@ public:
     }
 
     // Process playback rate CV
-    float rate = 0.01f * playrate + playrate_cv.InF(0.0f);
+    playback_rate = constrain(0.01f * playrate + playrate_cv.InF(0.0f), -2.0f, 2.0f);
     if (wavplayer_ready) {
-      wavplayer.setPlaybackRate(rate);
+      wavplayer.setPlaybackRate(playback_rate);
     }
 
     // Process level CV and apply envelope
@@ -180,6 +188,7 @@ public:
 
     // Handle folder changes
     if (folder_changed) {
+      ReportLoadError(newdigate::PlaybackLoadError::None);
       ScanFolder();
       folder_changed = false;
       sample_reload = true;
@@ -193,33 +202,43 @@ public:
       }
     }
 
-    // Detect sample change (sample-and-hold behavior)
-    if (loaded_sample_index != sample_index_mod) {
-      sample_reload = true;
+    // Take the newest transport request without losing one posted during SD I/O.
+    PlaybackRequest request = REQUEST_NONE;
+    if (playback_request.load() != REQUEST_NONE) {
+      sample_starting = true;
+      request = playback_request.exchange(REQUEST_NONE);
     }
+    if (request == REQUEST_STOP) wavplayer.stop();
 
-    // Handle sample loading - only when not playing (sample-and-hold)
-    if (sample_reload && folder_file_count > 0 && !wavplayer.isPlaying()) {
-      LoadSample(sample_index_mod);
-      loaded_sample_index = sample_index_mod;
-      sample_reload = false;
-    }
-
-    // Handle sample trigger
-    if (sample_playtrig) {
-      // If sample has changed while playing, stop and load the new one
-      if (wavplayer.isPlaying() && loaded_sample_index != sample_index_mod) {
-        wavplayer.stop();
-        LoadSample(sample_index_mod);
-        loaded_sample_index = sample_index_mod;
-        sample_reload = false;
-      } else if (wavplayer.isPlaying()) {
-        // Same sample, just retrigger from beginning
-        wavplayer.stop();
+    if (folder_file_count == 0) {
+      if (request == REQUEST_PLAY) {
+        ReportLoadError(newdigate::PlaybackLoadError::NoFile);
+        if (wavplayer.isPlaying()) wavplayer.stop();
       }
-      wavplayer.play();
-      sample_playtrig = false;
+      wavplayer_ready = false;
+    } else {
+      const int index = constrain(int(sample_index_mod), 0, int(folder_file_count) - 1);
+      if (loaded_sample_index != index) sample_reload = true;
+
+      // Load a different sample only when idle or on a new trigger.
+      if ((sample_reload || (request == REQUEST_PLAY && !wavplayer_ready)) &&
+          (request == REQUEST_PLAY || !wavplayer.isPlaying())) {
+        LoadSample(index);
+        loaded_sample_index = index;
+        sample_reload = false;
+      }
+
+      if (request == REQUEST_PLAY) {
+        if (wavplayer_ready && playback_request.load() != REQUEST_STOP) {
+          // Recalculate the rate using the newly loaded file's sample rate.
+          wavplayer.setPlaybackRate(playback_rate);
+          wavplayer.retrigger();
+        } else if (wavplayer.isPlaying()) {
+          wavplayer.stop();
+        }
+      }
     }
+    sample_starting = false;
   }
 
   void View() {
@@ -228,17 +247,19 @@ public:
       return;
     }
 
+    const char* sample_name = SampleLabel();
+
     // Line 1: Folder and Sample selection (y=15)
     gfxPrint(1, 15, "F");
     gfxStartCursor();
     graphics.printf("%02u", folder_num);
-    gfxEndCursor(cursor == FOLDER_NUM);
+    gfxEndCursor(cursor == FOLDER_NUM, "Folder");
     gfxPrint(folder_exists ? "." : " ");
 
     gfxPrint("S");
     gfxStartCursor();
     graphics.printf("%03u", sample_index_mod);
-    gfxEndCursor(cursor == SAMPLE_NUM);
+    gfxEndCursor(cursor == SAMPLE_NUM, sample_name);
     gfxPrint(wavplayer_ready ? "." : " ");
     gfxStartCursor();
     gfxPrint(sample_cv);
@@ -248,7 +269,7 @@ public:
     gfxPrint(1, 25, "Rate");
     gfxStartCursor();
     graphics.printf("%4d%%", playrate);
-    gfxEndCursor(cursor == PLAYRATE);
+    gfxEndCursor(cursor == PLAYRATE, "PlayRate");
     gfxStartCursor();
     gfxPrint(playrate_cv);
     gfxEndCursor(cursor == PLAYRATE_CV, false, playrate_cv.InputName());
@@ -257,13 +278,14 @@ public:
     gfxPrint(1, 35, "Lvl");
     gfxStartCursor();
     graphics.printf("%4ddB", level);
-    gfxEndCursor(cursor == LEVEL);
+    gfxEndCursor(cursor == LEVEL, "Level");
     gfxStartCursor();
     gfxPrint(level_cv);
     gfxEndCursor(cursor == LEVEL_CV, false, level_cv.InputName());
 
     // Line 4: Trigger input and Mode (y=45)
-    gfxPrint(1, 45, "In");
+    gfxIcon(1, 45, wavplayer.isPlaying() ? PLAY_ICON : STOP_ICON);
+    gfxPrint(11, 45, "In");
     gfxStartCursor();
     gfxPrint(trigger_cv);
     gfxEndCursor(cursor == TRIGGER_INPUT, false, trigger_cv.InputName());
@@ -271,18 +293,18 @@ public:
     gfxPrint(" ");
     gfxStartCursor();
     gfxPrint(trig_mode == TRIG_MODE_TRIGGER ? "Trg" : "Gte");
-    gfxEndCursor(cursor == TRIG_MODE);
+    gfxEndCursor(cursor == TRIG_MODE, "TrigMode");
 
     // Line 5: Attack and Release (y=55)
     gfxPrint(1, 55, "A");
     gfxStartCursor();
     graphics.printf("%3d", attack);
-    gfxEndCursor(cursor == ATTACK);
+    gfxEndCursor(cursor == ATTACK, "Attack");
 
     gfxPrint(" R");
     gfxStartCursor();
     graphics.printf("%3d", release);
-    gfxEndCursor(cursor == RELEASE);
+    gfxEndCursor(cursor == RELEASE, "Release");
 
     gfxDisplayInputMapEditor();
   }
@@ -290,7 +312,7 @@ public:
   void AuxButton() {
     // Manual trigger
     if (SDcard_Ready && folder_file_count > 0) {
-      sample_playtrig = true;
+      playback_request.store(REQUEST_PLAY);
       env_level = 0.0f;  // Start attack from zero
       env_stage = ENV_ATTACK;
       if (attack == 0) {
@@ -311,6 +333,11 @@ public:
       return;
 
     CursorToggle();
+    if (cursor == SAMPLE_NUM && EditMode() &&
+        load_error_label && !folder_changed &&
+        (folder_file_count == 0 ||
+         (!sample_reload && loaded_sample_index == sample_index_mod)))
+      SetTimedLabel(load_error_label);
   }
 
   void OnEncoderMove(int direction) {
@@ -363,6 +390,7 @@ public:
 
   void OnDataRequest(std::array<uint64_t, CONFIG_SIZE>& data) override {
     // Stop playback to avoid SD card hangup on preset save
+    playback_request.store(REQUEST_NONE);
     wavplayer.stop();
 
     data[0] = PackPackables(
@@ -439,8 +467,22 @@ private:
   // State
   bool folder_changed = true;
   bool sample_reload = true;
-  bool sample_playtrig = false;
+  enum PlaybackRequest : uint8_t { REQUEST_NONE, REQUEST_PLAY, REQUEST_STOP };
+  std::atomic<PlaybackRequest> playback_request{REQUEST_NONE};
+  volatile bool sample_starting = false;
+  volatile float playback_rate = 1.0f;
   bool wavplayer_ready = false;
+  const char* load_error_label = nullptr;
+
+  void ReportLoadError(newdigate::PlaybackLoadError error) {
+    const char* label = newdigate::playbackLoadErrorLabel(error);
+    if (label == load_error_label) return;
+    if (label) SetTimedLabel(label);
+    else if (enc_edit[hemisphere].timed_label == load_error_label)
+      ClearTimedLabel();
+    load_error_label = label;
+  }
+  char loaded_filename[256] = {};
   bool folder_exists = false;
   uint16_t folder_file_count = 0;
   int16_t loaded_sample_index = -1; // Track currently loaded sample
@@ -453,7 +495,49 @@ private:
 
   // Audio objects
   AudioPlaySdResmp wavplayer;
-  AudioMixer4 mixer[2];
+  AudioConvertI16toF32Multi<STEREO> converter;
+  AudioMixer4_F32 mixer[2];
+
+  char filename_label[9] = {};
+  bool filename_scroll_active = false;
+  uint32_t filename_scroll_start = 0;
+
+  const char* SampleLabel() {
+    if (cursor != SAMPLE_NUM || !EditMode()) {
+      filename_scroll_active = false;
+      return "Sample";
+    }
+
+    if (!wavplayer_ready ||
+        loaded_sample_index != sample_index_mod ||
+        !loaded_filename[0]) {
+      filename_scroll_active = false;
+      return nullptr;
+    }
+
+    if (!filename_scroll_active) {
+      filename_scroll_start = millis();
+      filename_scroll_active = true;
+    }
+
+    const size_t length = strlen(loaded_filename);
+    size_t offset = 0;
+
+    if (length > 8) {
+      const size_t last = length - 8;
+      const uint32_t elapsed = millis() - filename_scroll_start;
+      const uint32_t t = elapsed % (1600 + 250 * last);
+
+      if (t >= 800) {
+        offset = 1 + (t - 800) / 250;
+        if (offset > last) offset = last;
+      }
+    }
+
+    snprintf(filename_label, sizeof(filename_label),
+             "%.8s", loaded_filename + offset);
+    return filename_label;
+  }
 
   void SetLevel(float gain) {
     for (int ch = 0; ch < Channels(); ch++) {
@@ -492,7 +576,7 @@ private:
       if (!entry.isDirectory()) {
         const char* name = entry.name();
         size_t len = strlen(name);
-        if (len > 4
+        if (name[0] != '.' && len > 4
             && (strcasecmp(name + len - 4, ".wav") == 0 || strcasecmp(name + len - 4, ".WAV") == 0)) {
           folder_file_count++;
         }
@@ -503,8 +587,12 @@ private:
   }
 
   void LoadSample(int index) {
+    if (loaded_sample_index != index)
+      ReportLoadError(newdigate::PlaybackLoadError::None);
+    filename_scroll_active = false;
+    loaded_filename[0] = '\0';
+    wavplayer_ready = false;
     if (folder_file_count == 0) {
-      wavplayer_ready = false;
       return;
     }
 
@@ -518,13 +606,14 @@ private:
 
     File dir = SD.open(folder_path);
     if (!dir) {
+      ReportLoadError(newdigate::PlaybackLoadError::NoFile);
       wavplayer_ready = false;
       return;
     }
 
     // Find the Nth WAV file
     int current_index = 0;
-    char filepath[64];
+    char filepath[272];
     bool found = false;
 
     while (true) {
@@ -534,13 +623,12 @@ private:
       if (!entry.isDirectory()) {
         const char* name = entry.name();
         size_t len = strlen(name);
-        if (len > 4
+        if (name[0] != '.' && len > 4
             && (strcasecmp(name + len - 4, ".wav") == 0 || strcasecmp(name + len - 4, ".WAV") == 0)) {
           if (current_index == index) {
             // Build full path
-            strcpy(filepath, folder_path);
-            strcat(filepath, name);
-            found = true;
+            int length = snprintf(filepath, sizeof(filepath), "%s%s", folder_path, name);
+            found = length >= 0 && size_t(length) < sizeof(filepath);
             entry.close();
             break;
           }
@@ -553,7 +641,16 @@ private:
 
     if (found) {
       wavplayer_ready = wavplayer.playWav(filepath);
+      ReportLoadError(wavplayer.getLoadError());
+      if (wavplayer_ready) {
+        const char* name = strrchr(filepath, '/') + 1;
+        const size_t len = strlen(name) - 4;
+        const size_t shown = len;
+        snprintf(loaded_filename, sizeof(loaded_filename),
+                 "%.*s", int(shown), name);
+      }
     } else {
+      ReportLoadError(newdigate::PlaybackLoadError::NoFile);
       wavplayer_ready = false;
     }
   }
