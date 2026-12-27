@@ -156,8 +156,6 @@ public:
       }
     };
 
-
-
     struct Channel {
       uint8_t type;
       uint8_t stage_value[NUM_STAGES];
@@ -311,16 +309,12 @@ public:
         CursorToggle();
         RestoreStageLength();
       }
-
-      SetLabel(cursor_label());
-      SetAux(StageAuxAvailable());
     }
 
     void AuxButton() override {
       if (!StageAuxAvailable()) {
         CancelEdit();
         RestoreStageLength();
-        SetAux(false);
         return;
       }
 
@@ -333,8 +327,6 @@ public:
           ? info.shape_cursor : info.cursor;
 
       ResetCursor();
-      SetLabel(cursor_label());
-      SetAux(true);
     }
 
     uint64_t OnDataRequest();
@@ -475,8 +467,6 @@ private:
     }
 
     bool StageAuxAvailable() const {
-      if (!EditMode()) return false;
-
       const EnvType type =
           static_cast<EnvType>(channels[selected_channel].type);
       const int stage = cursor_stage_index(cursor, type);
@@ -771,6 +761,7 @@ void FLASHMEM Piquet::Controller() {
 
       ForEachChannel(ch) {
         Channel &c = channels[ch];
+        auto &env = HS::GetEnvelope(ch + io_offset);
 
         const uint8_t previous_type = c.peaks_configured_type;
         const bool type_changed = previous_type != c.type;
@@ -837,7 +828,7 @@ void FLASHMEM Piquet::Controller() {
         process_envelope(c, gate, gate_fall, ch);
         const bool eoc_event =
             !c.peaks_waiting_for_trigger &&
-            (HS::GetEnvelope(ch + io_offset).get_state_mask() & peaks::ENV_EOC) != 0;
+            (env.get_state_mask() & peaks::ENV_EOC) != 0;
         if (eoc_event && c.eoc_enabled)
           channels[1 - ch].eoc_trigger_pending = true;
 
@@ -854,13 +845,10 @@ void FLASHMEM Piquet::Controller() {
 
 
 void FLASHMEM Piquet::View() {
-      RestoreStageLength();
-      if (EditMode() || cursor < CURSOR_DELAY_MODE) SetLabel(cursor_label());
-      else SetLabel("");
-      DrawIndicators();
-      DrawEnvelope(selected_channel, 0, false);
-      DrawParamRow();
-      SetAux(StageAuxAvailable());
+  RestoreStageLength();
+  DrawIndicators();
+  DrawEnvelope(selected_channel, 0, false);
+  DrawParamRow();
 }
 
 // Draw both envelopes side by side, with the selected channel's controls
@@ -887,14 +875,11 @@ void FLASHMEM Piquet::DrawFullScreen() {
   const int channel_x = selected_channel * 64 + x_offset;
 
   DrawParamRow(channel_x);
-  SetAux(StageAuxAvailable());
 }
 
 void FLASHMEM Piquet::OnEncoderMove(int direction) {
       if (!EditMode()) {
         cursor = next_visible_cursor(cursor, direction, static_cast<EnvType>(channels[selected_channel].type));
-
-        SetLabel(cursor_label());
         return;
       }
 
@@ -1011,7 +996,7 @@ void FLASHMEM Piquet::DrawParamRow(int x_offset) {
 
         gfxStartCursor(value_x, PARAM_Y);
         gfxPrint(value);
-        gfxEndCursor(EditMode(), false, nullptr, cursor_label());
+        gfxEndCursor(true, false, nullptr, cursor_label());
         return;
       }
 
@@ -1101,7 +1086,7 @@ void FLASHMEM Piquet::DrawParamRow(int x_offset) {
           gfxPrint(value);
         }
 
-        gfxEndCursor(EditMode(), false, nullptr,
+        gfxEndCursor(true, StageAuxAvailable(), nullptr,
                      cursor_display_label());
         return;
       }
@@ -1124,19 +1109,20 @@ void FLASHMEM Piquet::DrawParamRow(int x_offset) {
           gfxPrint((duration % 1000) / 100);
           gfxPrint("s");
         }
-        gfxEndCursor(EditMode(), false, nullptr, cursor_label());
+        gfxEndCursor(true, StageAuxAvailable(), nullptr, cursor_label());
       }
 }
 
 void FLASHMEM Piquet::DrawEnvelope(int channel, int x_offset, bool absolute_coordinates) {
       Channel &c = channels[channel];
+      auto &env = HS::GetEnvelope(channel + io_offset);
 
       int16_t values[peaks::kPreviewWidth];
       uint16_t segment_starts[16];
       uint16_t loop_points[8];
       uint16_t current_phase = 0xffff;
 
-      uint16_t width = HS::GetEnvelope(channel + io_offset).RenderPreview(
+      uint16_t width = env.RenderPreview(
           values, segment_starts, loop_points, current_phase);
 
       if (width == 0) return;
