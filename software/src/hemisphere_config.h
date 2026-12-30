@@ -152,6 +152,9 @@ AppletRegistry reg{
 
 #ifdef PEWPEWPEW
     // Phazer's choice
+    DeclareApplet<hMIDIIn>{150, 0x20},
+    DeclareApplet<hMIDIOut>{27, 0x20},
+
     DeclareApplet<BugCrack>{51, 0x80},
     DeclareApplet<DrLoFi>{16, 0x80},
 
