@@ -10,7 +10,7 @@ _Pay attention!_ There are several different hardware variants, each requiring a
 * **T32+VOR** - for **Plum Audio** 1uO_C / OCP / OCP X hardware with Variable Output Range (VOR)
 * **T40** - for standard O_C hardware with Teensy 4.0 (or 4.1, uncommon)
 * **NLM+cardOC** - for the Northern Light Modular Easel card module with Teensy 4.0
-* **T41** - for all new O_CT4.1 aka **ORN8** hardware with 8-channel I/O
+* **T41** - for all new O_CT4.1 / **ORN8** / XLOC2 modules with 8-channel I/O
 
 [Release builds](https://github.com/djphazer/O_C-Phazerville/releases) typically include **Hemispheres** + all the Applets, and a variety of other Apps (check the release notes for details)
 

@@ -1,12 +1,12 @@
 ---
 layout: default
 ---
-# Quadrants
+# Quadrants (for ORN8 / XLOC2 / O_CT4.1)
 
 (TODO: some of these button gestures have changed. Please refer to the [UI Gestures](Hemisphere-Gestures) page, or scroll down to Controls.)
 ![O_CT4.1 Control Guide](images/front_panel_desc.png)
 
-**Quadrants** is an alternate frontend for Hemispheres applets, upgraded to host **four** CV applets at a time, taking advantage of new 8-channel hardware shields with Teensy 4.1. There are also 5 slots per channel of Audio DSP processing applets.
+**Quadrants** is the alternate frontend for Hemispheres applets on ORN8 / XLOC2 / O_CT4.1 hardware. Compared to Hemispheres, it's been upgraded to host **four** CV applets at a time, taking advantage of the 8-channel I/O on hardware shields with Teensy 4.1. There are also 5 slots per channel of Audio DSP processing applets.
 
 ## Dungeon Map
 
