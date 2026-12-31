@@ -185,13 +185,19 @@ public:
     if (wavplayer_ready && !wavplayer_reload)
       gfxFrame(20, y+5, 2, 2);
 
-    gfxStartCursor(25, y-1);
+    gfxStartCursor(23, y-1);
     gfxPrint(file_select_cv);
     gfxEndCursor(cursor == FILE_NUM_CV, false, file_select_cv.InputName(), "FileCV");
 
-    if (file_select_sh) gfxIcon(39, y-1, LINK_ICON);
+    if (file_select_sh) gfxIcon(33, y-1, LINK_ICON);
     if (cursor == FILE_SH)
-      gfxFrame(38, y-2, 10, 10, true);
+      gfxFrame(32, y-2, 10, 10, true);
+
+    gfxStartCursor(43, y-1);
+    gfxPrint(playstop_cv);
+    if (!playstop_cv.enabled())
+      gfxPixel(gfxGetPrintPosX() - 1, y + 3);
+    gfxEndCursor(cursor == PLAYSTOP_GATE_CV, false, playstop_cv.InputName(), "PlayTrig");
 
     gfxIcon(53, y-1, playstop_retrig ? TR_ICON : OPEN_ICON);
 
@@ -200,25 +206,29 @@ public:
     gfxIcon(1, y, FileIsPlaying() ? PLAY_ICON : STOP_ICON);
 
     if (wavplayer_ready) {
-      const uint16_t bpm = GetFileBPM();
-      if (bpm > 9999) gfxPrint(20, y, "10k+");
-      else gfxPrint(20, y, bpm);
+      const float bpm = GetFileBPM();
+      // Round for display only; the playback engine keeps the original tempo.
+      if (!(bpm >= 0.0f)) gfxPrint(10, y, "0.0");
+      else if (bpm >= 999.95f) gfxPrint(10, y, "1k+");
+      else {
+        const unsigned tenths = unsigned(double(bpm) * 10.0 + 0.5);
+        gfxPrintfn(10, y, 0, "%u.%u", tenths / 10, tenths % 10);
+      }
     } else
-      gfxPrint(20, y, "(--)");
-
-    gfxStartCursor(10, y);
-    gfxPrint(playstop_cv);
-    if (!playstop_cv.enabled())
-      gfxPixel(gfxGetPrintPosX() - 1, y + 4);
-    gfxEndCursor(cursor == PLAYSTOP_GATE_CV, false, playstop_cv.InputName(), "PlayTrig");
+      gfxPrint(10, y, "(--)");
 
     if (cursor == FILTER_PARAM && EditMode()) {
-      gfxClear(45, y, 18, 10);
-      gfxStartCursor(45, y);
-      gfxPrint(djfilter > 0 ? "HPF" : djfilter < 0 ? "LPF" : " X ");
+      gfxClear(47, y, 17, 10);
+      gfxStartCursor(47, y);
+      if (djfilter)
+        gfxPrint(djfilter > 0 ? "HP" : "LP");
+      else {
+        gfxPrint(50, y, "X");
+        gfxPos(59, y); // retain the two-character cursor width
+      }
       gfxEndCursor(true, true, nullptr, "Filter");
     } else {
-      gfxStartCursor(45, y);
+      gfxStartCursor(47, y);
       gfxPrintIcon(filter_on ? SLEW_ICON : PhzIcons::tuner);
       gfxEndCursor(cursor == FILTER_PARAM, true, nullptr, "Filter");
 
@@ -234,9 +244,9 @@ public:
     }
 
     if (cursor == FILE_SH)
-      gfxIcon(39, y-3, UP_BTN_ICON, true);
+      gfxIcon(33, y-4, UP_BTN_ICON);
     if (cursor == PLAYSTOP_RETRIG)
-      gfxIcon(53, y-3, UP_BTN_ICON, true);
+      gfxIcon(53, y-4, UP_BTN_ICON);
 
     y += 10;
     if (FileIsPlaying()) {
@@ -587,8 +597,8 @@ private:
   uint32_t GetFileTime() {
     return wavplayer.positionMillis();
   }
-  uint16_t GetFileBPM() {
-    return (uint16_t)wavplayer.getBPM();
+  float GetFileBPM() {
+    return wavplayer.getBPM();
   }
   void FileMatchTempo(float rate) {
     const float bpm = wavplayer.getBPM();
