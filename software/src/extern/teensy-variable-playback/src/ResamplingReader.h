@@ -174,7 +174,28 @@ public:
             // read in next chunk header
             error = readHeaderAt(12, buffer, 8);
             if (error != PlaybackLoadError::None) return fail(error);
-            int bytesRead;
+            float acidTempo = 0.0f, id3Tempo = 0.0f;
+            auto usableTempo = [&](float tempo) {
+                if (!(tempo > 0.0f)) return false;
+                if (!wav_header.sample_rate) return true; // validate once fmt is read
+                // Protect the signed samples-per-beat calculation in syncTrig().
+                const float samples = float(wav_header.sample_rate) * 60.0f / tempo;
+                return samples >= 1.0f && samples < float(INT32_MAX);
+            };
+            auto readTempoChunk = [&](uint32_t offset, unsigned size) {
+                if (memcmp(buffer, "acid", 4) == 0 && size == 32 && !acidTempo) {
+                    if (readHeaderAt(offset + 8, buffer, 24) == PlaybackLoadError::None)
+                        acidTempo = WaveHeaderParser::getBPMfromAcid(buffer);
+                    if (!usableTempo(acidTempo)) acidTempo = 0.0f;
+                } else if (!id3Tempo &&
+                           (memcmp(buffer, "id3", 3) == 0 || memcmp(buffer, "ID3", 3) == 0)) {
+                    char id3buf[512];
+                    const size_t sz = size - 8 < sizeof(id3buf) ? size - 8 : sizeof(id3buf);
+                    if (readHeaderAt(offset + 8, id3buf, sz) == PlaybackLoadError::None)
+                        id3Tempo = WaveHeaderParser::getBPMfromID3(id3buf, sz);
+                    if (!usableTempo(id3Tempo)) id3Tempo = 0.0f;
+                }
+            };
 
             unsigned dataChunkOffset = 12, chunkSize = 0;
             while (!WaveHeaderParser::readChunk((unsigned char *)buffer, 0, chunkSize))
@@ -197,37 +218,15 @@ public:
                       return fail(PlaybackLoadError::BadWav);
                   setNumChannels(wav_header.num_channels);
                   _file_sample_rate = wav_header.sample_rate;
-                } else if (
-                        buffer[0] == 'i'
-                     && buffer[1] == 'd'
-                     && buffer[2] == '3' )
-                {
-                  //Serial.println("Found 'id3' chunk");
-
-                  size_t sz = 512;
-                  char id3buf[sz];
-                  sz = file.read(id3buf, chunkSize > sz ? sz : chunkSize);
-                  uint16_t tempo = WaveHeaderParser::getBPMfromID3(id3buf, sz);
-                  if (tempo) _tempo_bpm = tempo;
-                } else if (
-                       buffer[0] == 'a'
-                    && buffer[1] == 'c'
-                    && buffer[2] == 'i'
-                    && buffer[3] == 'd' )
-                {
-                  //Serial.printf("Found 'acid' chunk, size=%u\n", chunkSize);
-                  // acid chunk should always be 24 bytes, excluding 8-byte header
-                  bytesRead = file.read(buffer, 24);
-                  if (24 == bytesRead) {
-                    float tempo = WaveHeaderParser::getBPMfromAcid(buffer);
-                    if (tempo) _tempo_bpm = tempo;
-                  }
+                  if (!usableTempo(acidTempo)) acidTempo = 0.0f;
+                  if (!usableTempo(id3Tempo)) id3Tempo = 0.0f;
+                } else {
+                  readTempoChunk(dataChunkOffset, chunkSize);
                 }
 
-                // other chunks, including "JUNK" are simply ignored
-
-                //Serial.printf("Done checking chunk, size %u bytes\n", chunkSize);
-                dataChunkOffset += chunkSize; // includes 8-byte header size
+                // RIFF payloads are padded to an even byte boundary.
+                dataChunkOffset += chunkSize;
+                if ((chunkSize & 1) && dataChunkOffset < _file_size) ++dataChunkOffset;
 
                 // read in next chunk header
                 error = readHeaderAt(dataChunkOffset, buffer, 8);
@@ -237,33 +236,22 @@ public:
             if (!wav_header.num_channels || !wav_header.sample_rate)
                 return fail(PlaybackLoadError::BadWav);
 
-            if (!_tempo_bpm) {
-              // check for metadata after the data chunk
-              unsigned afterData = dataChunkOffset + chunkSize;
-              do {
-                file.seek(afterData);
-                bytesRead = file.read(buffer, 8);
-                if (bytesRead != 8) break;
-
-                if (    buffer[0] == 'i'
-                     && buffer[1] == 'd'
-                     && buffer[2] == '3' )
-                {
-                  //Serial.println("Found 'id3' chunk after 'data'");
-
-                  size_t sz = 512;
-                  char id3buf[sz];
-                  sz = file.read(id3buf, chunkSize > sz ? sz : chunkSize);
-                  uint16_t tempo = WaveHeaderParser::getBPMfromID3(id3buf, sz);
-                  if (tempo) _tempo_bpm = tempo;
-
-                  break;
+            // ACID takes precedence even when the ID3 tag appears first.
+            // Look after the audio data as well as before it, without reading audio bytes.
+            if (!acidTempo && chunkSize >= 8 && chunkSize <= _file_size - dataChunkOffset) {
+                uint32_t afterData = dataChunkOffset + chunkSize;
+                if ((chunkSize & 1) && afterData < _file_size) ++afterData;
+                while (!acidTempo && afterData < _file_size) {
+                    if (readHeaderAt(afterData, buffer, 8) != PlaybackLoadError::None) break;
+                    unsigned metadataSize;
+                    WaveHeaderParser::readChunk((unsigned char*)buffer, 0, metadataSize);
+                    if (metadataSize < 8 || metadataSize > _file_size - afterData) break;
+                    readTempoChunk(afterData, metadataSize);
+                    afterData += metadataSize;
+                    if ((metadataSize & 1) && afterData < _file_size) ++afterData;
                 }
-
-                afterData += static_cast<uint32_t>(buffer[7] << 24 | buffer[6] << 16 | buffer[5] << 8 | buffer[4]);
-                afterData += 8;
-              } while (afterData < _file_size);
             }
+            _tempo_bpm = acidTempo ? acidTempo : id3Tempo;
 
             // jump back to data chunk
             error = readHeaderAt(dataChunkOffset, buffer, 8);

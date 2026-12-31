@@ -6,6 +6,9 @@
 
 #include <string>
 #include <cstdint>
+#include <cmath>
+#include <cfloat>
+#include <cstring>
 #include <SD.h>
 #include "spi_interrupt.h"
 
@@ -104,38 +107,89 @@ namespace WaveHeaderParser {
       **/
       //Serial.println("Parsing Tempo from ACID chunk...");
 
-      float tempo = *(float *)(buf+20);
-      return tempo;
+      float tempo;
+      memcpy(&tempo, buf + 20, sizeof(tempo));
+      return std::isfinite(tempo) && tempo > 0.0f ? tempo : 0.0f;
     }
 
-    static uint16_t getBPMfromID3(char* buf, size_t len = 1024) {
-      //Serial.println("Looking for Tempo...");
-      uint16_t val = 0;
-      size_t idx = 0;
+    // ID3v2.3 and v2.4 use different encodings for frame sizes.
+    static uint32_t id3Size(const uint8_t* bytes, bool syncsafe) {
+      uint32_t size = 0;
+      for (int i = 0; i < 4; ++i) {
+        if (syncsafe && (bytes[i] & 0x80)) return 0;
+        size = (size << (syncsafe ? 7 : 8)) | bytes[i];
+      }
+      return size;
+    }
 
-      do {
-        if (buf[idx] == 'T') {
-          if (   buf[idx+1] == 'B'
-              && buf[idx+2] == 'P'
-              && buf[idx+3] == 'M')
-          {
-            break;
-          }
+    // TBPM is normally integer text; accept decimal BPM from existing files.
+    static float parseBPMText(const uint8_t* text, size_t len) {
+      if (!len) return 0.0f;
+      const uint8_t encoding = *text++;
+      --len;
+      size_t width = 1;
+      bool littleEndian = false;
+      if (encoding == 1 || encoding == 2) {
+        width = 2;
+        if (encoding == 1) {
+          if (len < 2) return 0.0f;
+          if (text[0] == 0xff && text[1] == 0xfe) littleEndian = true;
+          else if (text[0] != 0xfe || text[1] != 0xff) return 0.0f;
+          text += 2;
+          len -= 2;
         }
-      } while (++idx < len);
+      } else if (encoding != 0 && encoding != 3) return 0.0f;
 
-      if (idx < len) {
-        //Serial.println("Found TBPM string...\n");
-        idx += 10;
-        for (size_t i = idx; i < idx + 8; ++i) {
-          if (buf[i] >= '0' && buf[i] <= '9') {
-            val *= 10;
-            val += (buf[i] - '0');
-          }
+      if (len % width) return 0.0f;
+      double bpm = 0.0, fraction = 0.1;
+      bool decimal = false, digit = false;
+      for (; len >= width; text += width, len -= width) {
+        unsigned c = text[0];
+        if (width == 2)
+          c = littleEndian ? (text[1] << 8) | text[0] : (text[0] << 8) | text[1];
+        if (!c) break; // text terminator, never enter another frame
+        if (c == '.' && !decimal && digit) {
+          decimal = true;
+          digit = false;
+        } else if (c >= '0' && c <= '9') {
+          if (decimal) {
+            bpm += (c - '0') * fraction;
+            fraction *= 0.1;
+          } else bpm = bpm * 10.0 + (c - '0');
+          digit = true;
+        } else return 0.0f;
+      }
+      if (!digit || !(bpm > 0.0 && bpm <= FLT_MAX)) return 0.0f;
+      return static_cast<float>(bpm);
+    }
+
+    static float getBPMfromID3(const char* buf, size_t len) {
+      const auto* tag = reinterpret_cast<const uint8_t*>(buf);
+      if (len < 10 || memcmp(tag, "ID3", 3) != 0 ||
+          (tag[3] != 3 && tag[3] != 4) || (tag[5] & 0x80)) return 0.0f;
+      const bool v4 = tag[3] == 4;
+      const uint32_t tagSize = id3Size(tag + 6, true);
+      if (!tagSize) return 0.0f;
+      if (tagSize < len - 10) len = 10 + tagSize;
+      size_t pos = 10;
+      if (tag[5] & 0x40) { // extended header
+        if (len - pos < 4) return 0.0f;
+        const uint32_t ext = id3Size(tag + pos, v4);
+        if (ext < 6u || ext > len - pos - (v4 ? 0 : 4)) return 0.0f;
+        pos += ext + (v4 ? 0 : 4);
+      }
+      while (len - pos >= 10 && tag[pos]) {
+        const uint8_t* frame = tag + pos;
+        const uint32_t size = id3Size(frame + 4, v4);
+        if (!size || size > len - pos - 10) break;
+        if (memcmp(frame, "TBPM", 4) == 0) {
+          // Do not interpret compressed, encrypted or otherwise transformed text.
+          if (frame[9] & (v4 ? 0x4f : 0xe0)) return 0.0f;
+          return parseBPMText(frame + 10, size);
         }
-        return val;
-      } else
-        return 0;
+        pos += 10 + size;
+      }
+      return 0.0f;
     }
 
     static bool parseFormatChunk(const char *buffer, wav_header &header);
@@ -220,8 +274,11 @@ namespace WaveHeaderParser {
     /* returns true for 'data' chunk */
     static bool readChunk(unsigned char *buffer, size_t offset, unsigned &chunkSize) {
         // report chunk size
-        chunkSize = static_cast<uint32_t>(buffer[offset+7] << 24 | buffer[offset+6] << 16 | buffer[offset+5] << 8 | buffer[offset+4]);
-        chunkSize += 8;
+        const uint32_t payloadSize = (uint32_t(buffer[offset+7]) << 24) |
+                                     (uint32_t(buffer[offset+6]) << 16) |
+                                     (uint32_t(buffer[offset+5]) << 8) |
+                                     uint32_t(buffer[offset+4]);
+        chunkSize = payloadSize <= UINT32_MAX - 8 ? payloadSize + 8 : 0;
 
         //Serial.println("expected 'data'... skipping chunk");
         if (    buffer[offset+0] == 'd' 
