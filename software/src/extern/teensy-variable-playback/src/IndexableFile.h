@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <array>
 #include "PlaybackMemory.h"
+#include "PlaybackCriticalSection.h"
 #include "PlaybackLoadError.h"
 #include <algorithm> // to get std::reverse
 #include <new>
@@ -235,8 +236,7 @@ public:
 				// Mustn't be interrupted by audio update.
 				// A quick vector shuffle won't leave updates
 				// disabled for too long, so this is OK.
-				bool intEnabled = NVIC_IS_ENABLED(IRQ_SOFTWARE) != 0; 
-				AudioNoInterrupts(); // ===============================================
+				PlaybackCriticalSection lock;
 				switch (bufferAction)
 				{
 					case reverseBuffer: // reverse the order
@@ -251,9 +251,6 @@ public:
 					default:
 						break;
 				}
-								
-				if (intEnabled)
-					AudioInterrupts(); // ===============================================
 			}
 //			else
 	
@@ -269,12 +266,9 @@ public:
 	
 	void resetStatus(void) 
 	{
-		bool intEnabled = NVIC_IS_ENABLED(IRQ_SOFTWARE) != 0; 
-		AudioNoInterrupts(); // ===============================================
+		PlaybackCriticalSection lock;
 		for (size_t n = 0; n < _buffer_count; ++n)
 			_buffers[n]->status = _buffers[n]->buffer_size > 0 ? loaded : unused;
-		if (intEnabled)
-			AudioInterrupts(); // ===============================================
 	}
 	
 	void getStatus(char* buf)
@@ -375,10 +369,10 @@ public:
 					  uint32_t i)				//!< index of first sample
 	{		
         // Invalidate the slot before SD I/O.
-        bool intEnabled = NVIC_IS_ENABLED(IRQ_SOFTWARE) != 0;
-        AudioNoInterrupts();
-        buf->buffer_size = 0;
-        if (intEnabled) AudioInterrupts();
+        {
+            PlaybackCriticalSection lock;
+            buf->buffer_size = 0;
+        }
 
         if (!buf->buffer) return 0;
         const uint64_t seekPos = uint64_t(i & buffer_mask) * element_size;
@@ -397,12 +391,12 @@ public:
             ? size_t(fileSize - seekPos) : capacity;
         if (bytesRead <= 0 || size_t(bytesRead) != expected) return 0;
 
-        intEnabled = NVIC_IS_ENABLED(IRQ_SOFTWARE) != 0;
-        AudioNoInterrupts();
-        buf->index = i >> buffer_to_index_shift;
-        buf->buffer_size = bytesRead;
-        buf->status = loaded;
-        if (intEnabled) AudioInterrupts();
+        {
+            PlaybackCriticalSection lock;
+            buf->index = i >> buffer_to_index_shift;
+            buf->buffer_size = bytesRead;
+            buf->status = loaded;
+        }
         return bytesRead;
 	}
 	
@@ -412,10 +406,8 @@ public:
         auto* buf = &_buffer_storage[_buffer_count];
         if (!buf->allocate(BUFFER_SIZE, psram)) return nullptr;
 
-        const bool intEnabled = NVIC_IS_ENABLED(IRQ_SOFTWARE) != 0;
-        AudioNoInterrupts();
+        PlaybackCriticalSection lock;
         _buffers[_buffer_count++] = buf;
-        if (intEnabled) AudioInterrupts();
         return buf;
     }
 
