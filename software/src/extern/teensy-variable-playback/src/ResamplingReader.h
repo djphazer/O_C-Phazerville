@@ -6,6 +6,7 @@
 #include "loop_type.h"
 #include "PlaybackMemory.h"
 #include "PlaybackLoadError.h"
+#include "PlaybackCriticalSection.h"
 #include <type_traits>
 #include "interpolation.h"
 #include "waveheaderparser.h"
@@ -305,7 +306,20 @@ public:
 	size_t getBufferSize(void) { return _sourceBuffer?_sourceBuffer->getBufferSize():-1; }
 	void resetStatus(void) { if (_sourceBuffer) _sourceBuffer->resetStatus(); }
 	void getStatus(char* buf) { if (_sourceBuffer) _sourceBuffer->getStatus(buf); }
-	void triggerReload(void) { if (_sourceBuffer) _sourceBuffer->triggerReload(_playbackRate, _bufferPosition1); }
+    void triggerReload(void) {
+        if (_sourceBuffer) {
+            float rate;
+            uint32_t position;
+            {
+                // The audio ISR advances these together; on a 32-bit MCU
+                // the double playback rate must not be read in two epochs.
+                PlaybackCriticalSection lock;
+                rate = float(_playbackRate);
+                position = _bufferPosition1;
+            }
+            _sourceBuffer->triggerReload(rate, position);
+        }
+    }
 
     bool playRaw(const char *filename, uint16_t numChannelsIfRaw){
         return play(filename, false, numChannelsIfRaw);
