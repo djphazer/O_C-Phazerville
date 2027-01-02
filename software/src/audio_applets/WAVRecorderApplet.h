@@ -37,6 +37,7 @@ public:
 
     void Start() override {
         for (int ch = 0; ch < Channels(); ch++) {
+          PatchCableF32(InputF32(), ch, InputStream(), ch);
           PatchCable(InputStream(), ch, record_queue[ch], 0);
           PatchCableF32(InputF32(), ch, OutputF32(), ch); // passthru
         }
