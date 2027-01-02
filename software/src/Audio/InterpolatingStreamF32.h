@@ -27,6 +27,7 @@ public:
   void Acquire() {
     if (buffer == nullptr) {
       buffer = static_cast<float*>(calloc(BufferSize, sizeof(float)));
+      last_output = 0.0f;
       Push(0.0f);
     }
   }
@@ -70,7 +71,19 @@ public:
         break;
     }
     float l = Length();
-    if (buffer == nullptr || l < padding + 1) return;
+    if (buffer == nullptr) return;
+    if (l < padding + 1) {
+      // Foreground work may briefly delay CV updates. Hold the last
+      // audio-rate control value instead of leaving the downstream VCA
+      // without a control block (which would typically mute the signal).
+      audio_block_f32_t* out = AudioStream_F32::allocate_f32();
+      if (!out) return;
+      for (int i = 0; i < AUDIO_BLOCK_SAMPLES; ++i)
+        out->data[i] = last_output;
+      AudioStream_F32::transmit(out);
+      AudioStream_F32::release(out);
+      return;
+    }
     // These should be boundary deltas that would result in consuming too many
     // or too few samples.
     float hi = floorf(l - (padding - 1)) / AUDIO_BLOCK_SAMPLES;
@@ -92,6 +105,7 @@ public:
         UpdateHermite(d, out);
         break;
     }
+    last_output = out->data[AUDIO_BLOCK_SAMPLES - 1];
     AudioStream_F32::transmit(out);
     AudioStream_F32::release(out);
   }
@@ -142,6 +156,7 @@ private:
   float* buffer = nullptr;
   size_t write_ix = 0;
   float read_ix = 0.0f;
+  float last_output = 0.0f;
   float delta;
   InterpolationMethod method = INTERPOLATION_ZOH;
 };
